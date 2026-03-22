@@ -66,17 +66,24 @@ interface Analysis {
 }
 
 const URGENCY_COLOR: Record<string, string> = {
-  low: "text-green-600",
-  medium: "text-yellow-600",
-  high: "text-orange-600",
-  emergency: "text-red-600",
+  low: "text-green-400",
+  medium: "text-yellow-400",
+  high: "text-orange-400",
+  emergency: "text-red-400",
 };
 
 const RISK_BG: Record<string, string> = {
-  low: "bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800",
-  medium: "bg-yellow-50 dark:bg-yellow-950/30 border-yellow-200 dark:border-yellow-800",
-  high: "bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800",
-  emergency: "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800",
+  low: "bg-card border-green-500/40",
+  medium: "bg-card border-yellow-500/40",
+  high: "bg-card border-orange-500/40",
+  emergency: "bg-card border-red-500/40",
+};
+
+const RISK_HEADER_BG: Record<string, string> = {
+  low: "bg-green-500/10 border-green-500/20",
+  medium: "bg-yellow-500/10 border-yellow-500/20",
+  high: "bg-orange-500/10 border-orange-500/20",
+  emergency: "bg-red-500/10 border-red-500/20",
 };
 
 export default function RxAnalysis() {
@@ -358,7 +365,7 @@ export default function RxAnalysis() {
                     {med.sideEffects && med.sideEffects.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {med.sideEffects.map((s, j) => (
-                          <span key={j} className="text-xs px-2 py-1 bg-orange-50 dark:bg-orange-950/20 text-orange-700 dark:text-orange-300 rounded-full border border-orange-200 dark:border-orange-800">{s}</span>
+                          <span key={j} className="text-xs px-2 py-1 bg-orange-500/10 text-orange-300 rounded-full border border-orange-500/30">{s}</span>
                         ))}
                       </div>
                     )}
@@ -375,16 +382,16 @@ export default function RxAnalysis() {
               </div>
               <div className="p-5">
                 <div className="grid grid-cols-3 gap-3 mb-6">
-                  <div className="text-center p-3 bg-red-50 dark:bg-red-950/20 rounded-xl border border-red-200 dark:border-red-900">
-                    <div className="text-xl font-bold text-red-600">{analysis.forecasting.recoveryWeeksWithoutMedication}w</div>
+                  <div className="text-center p-3 bg-secondary rounded-xl border-l-4 border-l-red-500 border border-border">
+                    <div className="text-xl font-bold text-red-400">{analysis.forecasting.recoveryWeeksWithoutMedication}w</div>
                     <div className="text-xs text-muted-foreground mt-1">Without Medication</div>
                   </div>
-                  <div className="text-center p-3 bg-blue-50 dark:bg-blue-950/20 rounded-xl border border-blue-200 dark:border-blue-900">
-                    <div className="text-xl font-bold text-blue-600">{analysis.forecasting.recoveryWeeksWithMedication}w</div>
+                  <div className="text-center p-3 bg-secondary rounded-xl border-l-4 border-l-blue-500 border border-border">
+                    <div className="text-xl font-bold text-blue-400">{analysis.forecasting.recoveryWeeksWithMedication}w</div>
                     <div className="text-xs text-muted-foreground mt-1">With Medication</div>
                   </div>
-                  <div className="text-center p-3 bg-green-50 dark:bg-green-950/20 rounded-xl border border-green-200 dark:border-green-900">
-                    <div className="text-xl font-bold text-green-600">{analysis.forecasting.recoveryWeeksOptimized}w</div>
+                  <div className="text-center p-3 bg-secondary rounded-xl border-l-4 border-l-green-500 border border-border">
+                    <div className="text-xl font-bold text-green-400">{analysis.forecasting.recoveryWeeksOptimized}w</div>
                     <div className="text-xs text-muted-foreground mt-1">AI Optimised</div>
                   </div>
                 </div>
@@ -415,7 +422,7 @@ export default function RxAnalysis() {
                     <Legend wrapperStyle={{ fontSize: "12px" }} />
                     <Area type="monotone" dataKey="Without Medication" stroke="#ef4444" fill="url(#colorNoMed)" strokeWidth={2} dot={false} />
                     <Area type="monotone" dataKey="With Medication" stroke="#3b82f6" fill="url(#colorMed)" strokeWidth={2} dot={false} />
-                    <Area type="monotone" dataKey="AI Optimised" stroke="#22c55e" fill="url(#colorOpt)" strokeWidth={2.5} dot={false} strokeDasharray="none" />
+                    <Area type="monotone" dataKey="AI Optimised" stroke="#22c55e" fill="url(#colorOpt)" strokeWidth={2.5} dot={false} />
                   </AreaChart>
                 </ResponsiveContainer>
 
@@ -447,9 +454,9 @@ export default function RxAnalysis() {
                 {allergies && <span className="text-xs text-muted-foreground ml-auto">Allergy-filtered for: {allergies}</span>}
               </div>
               {analysis.allergyConflicts && analysis.allergyConflicts.length > 0 && (
-                <div className="mx-5 mt-4 flex gap-2 text-xs p-3 bg-orange-50 dark:bg-orange-950/20 border border-orange-200 dark:border-orange-800 rounded-xl">
-                  <AlertTriangle className="w-3.5 h-3.5 text-orange-500 shrink-0 mt-0.5" />
-                  <div><span className="font-semibold text-orange-700 dark:text-orange-400">Potential allergy conflicts: </span>{analysis.allergyConflicts.join(", ")}</div>
+                <div className="mx-5 mt-4 flex gap-2 text-xs p-3 bg-orange-500/10 border border-orange-500/30 rounded-xl">
+                  <AlertTriangle className="w-3.5 h-3.5 text-orange-400 shrink-0 mt-0.5" />
+                  <div><span className="font-semibold text-orange-300">Potential allergy conflicts: </span><span className="text-muted-foreground">{analysis.allergyConflicts.join(", ")}</span></div>
                 </div>
               )}
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -473,9 +480,9 @@ export default function RxAnalysis() {
                   <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 mt-1">Foods to Avoid</div>
                   <div className="space-y-2">
                     {analysis.foodsToAvoid.map((f, i) => (
-                      <div key={i} className="flex gap-2 text-xs p-2.5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-lg">
-                        <XCircle className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
-                        <div><span className="font-semibold text-red-700 dark:text-red-400">{f.food}: </span><span className="text-muted-foreground">{f.reason}</span></div>
+                      <div key={i} className="flex gap-2 text-xs p-2.5 bg-red-500/10 border border-red-500/30 rounded-lg">
+                        <XCircle className="w-3.5 h-3.5 text-red-400 shrink-0 mt-0.5" />
+                        <div><span className="font-semibold text-red-300">{f.food}: </span><span className="text-muted-foreground">{f.reason}</span></div>
                       </div>
                     ))}
                   </div>
@@ -485,40 +492,40 @@ export default function RxAnalysis() {
 
             {/* ── If Medication Stopped ── */}
             <div className={`border rounded-2xl overflow-hidden ${RISK_BG[analysis.ifMedicationStopped.withdrawalRisk] || RISK_BG.medium}`}>
-              <div className="px-5 py-4 border-b border-inherit flex items-center gap-2">
-                <StopCircle className="w-5 h-5 text-orange-500" />
-                <h2 className="font-bold text-base">If You Stop Taking This Medication</h2>
+              <div className={`px-5 py-4 border-b flex items-center gap-2 ${RISK_HEADER_BG[analysis.ifMedicationStopped.withdrawalRisk] || RISK_HEADER_BG.medium}`}>
+                <StopCircle className="w-5 h-5 text-orange-400" />
+                <h2 className="font-bold text-base text-foreground">If You Stop Taking This Medication</h2>
                 <Badge variant="outline" className={`ml-auto text-xs capitalize ${URGENCY_COLOR[analysis.ifMedicationStopped.withdrawalRisk]}`}>
                   {analysis.ifMedicationStopped.withdrawalRisk} withdrawal risk
                 </Badge>
               </div>
               <div className="p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 bg-card/60 rounded-xl border border-border/50 space-y-1">
+                <div className="p-3 bg-secondary rounded-xl border border-border space-y-1">
                   <div className="text-xs font-semibold text-muted-foreground uppercase">Within 1-2 Days</div>
-                  <div className="text-sm">{analysis.ifMedicationStopped.shortTerm}</div>
+                  <div className="text-sm text-foreground">{analysis.ifMedicationStopped.shortTerm}</div>
                 </div>
-                <div className="p-3 bg-card/60 rounded-xl border border-border/50 space-y-1">
+                <div className="p-3 bg-secondary rounded-xl border border-border space-y-1">
                   <div className="text-xs font-semibold text-muted-foreground uppercase">Within 1-2 Weeks</div>
-                  <div className="text-sm">{analysis.ifMedicationStopped.mediumTerm}</div>
+                  <div className="text-sm text-foreground">{analysis.ifMedicationStopped.mediumTerm}</div>
                 </div>
-                <div className="p-3 bg-card/60 rounded-xl border border-border/50 space-y-1">
+                <div className="p-3 bg-secondary rounded-xl border border-border space-y-1">
                   <div className="text-xs font-semibold text-muted-foreground uppercase">Long-Term</div>
-                  <div className="text-sm">{analysis.ifMedicationStopped.longTerm}</div>
+                  <div className="text-sm text-foreground">{analysis.ifMedicationStopped.longTerm}</div>
                 </div>
               </div>
               {analysis.ifMedicationStopped.mustTaper && (
-                <div className="mx-5 mb-5 flex gap-2 text-xs p-3 bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-800 rounded-xl">
-                  <AlertTriangle className="w-3.5 h-3.5 text-yellow-600 shrink-0 mt-0.5" />
-                  <div className="font-medium text-yellow-700 dark:text-yellow-400">Do not stop abruptly — consult your doctor for a tapering schedule.</div>
+                <div className="mx-5 mb-5 flex gap-2 text-xs p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl">
+                  <AlertTriangle className="w-3.5 h-3.5 text-yellow-400 shrink-0 mt-0.5" />
+                  <div className="font-medium text-yellow-300">Do not stop abruptly — consult your doctor for a tapering schedule.</div>
                 </div>
               )}
             </div>
 
             {/* ── If Condition Worsens ── */}
             <div className={`border rounded-2xl overflow-hidden ${RISK_BG[analysis.ifConditionWorsens.urgency] || RISK_BG.medium}`}>
-              <div className="px-5 py-4 border-b border-inherit flex items-center gap-2">
-                <ShieldAlert className="w-5 h-5 text-red-500" />
-                <h2 className="font-bold text-base">If Your Condition Worsens</h2>
+              <div className={`px-5 py-4 border-b flex items-center gap-2 ${RISK_HEADER_BG[analysis.ifConditionWorsens.urgency] || RISK_HEADER_BG.medium}`}>
+                <ShieldAlert className="w-5 h-5 text-red-400" />
+                <h2 className="font-bold text-base text-foreground">If Your Condition Worsens</h2>
                 <Badge variant="outline" className={`ml-auto text-xs capitalize ${URGENCY_COLOR[analysis.ifConditionWorsens.urgency]}`}>
                   {analysis.ifConditionWorsens.urgency} urgency
                 </Badge>
@@ -528,7 +535,7 @@ export default function RxAnalysis() {
                   <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Warning Symptoms — Seek Care</div>
                   <div className="flex flex-wrap gap-2">
                     {analysis.ifConditionWorsens.warningSymptoms.map((s, i) => (
-                      <span key={i} className="text-xs px-2.5 py-1 bg-card/80 border border-yellow-300 dark:border-yellow-700 text-yellow-700 dark:text-yellow-300 rounded-full">{s}</span>
+                      <span key={i} className="text-xs px-2.5 py-1 bg-yellow-500/10 border border-yellow-500/40 text-yellow-300 rounded-full">{s}</span>
                     ))}
                   </div>
                 </div>
@@ -537,7 +544,7 @@ export default function RxAnalysis() {
                     <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Emergency Symptoms — Go to ER</div>
                     <div className="flex flex-wrap gap-2">
                       {analysis.ifConditionWorsens.emergencySymptoms.map((s, i) => (
-                        <span key={i} className="text-xs px-2.5 py-1 bg-card/80 border border-red-300 dark:border-red-700 text-red-700 dark:text-red-300 rounded-full">{s}</span>
+                        <span key={i} className="text-xs px-2.5 py-1 bg-red-500/15 border border-red-500/40 text-red-300 rounded-full">{s}</span>
                       ))}
                     </div>
                   </div>
@@ -555,7 +562,7 @@ export default function RxAnalysis() {
                     </div>
                   </div>
                 )}
-                <div className="p-3 bg-card/60 rounded-xl border border-border/50 text-xs text-muted-foreground">
+                <div className="p-3 bg-secondary rounded-xl border border-border text-xs text-muted-foreground">
                   <span className="font-semibold text-foreground">Prognosis if untreated: </span>{analysis.ifConditionWorsens.prognosis}
                 </div>
               </div>

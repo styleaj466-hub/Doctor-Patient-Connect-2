@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, doctorsTable, usersTable, consultationsTable, patientsTable } from "@workspace/db";
-import { eq, ilike, and, or, sql } from "drizzle-orm";
+import { eq, ilike, and, or, sql, inArray } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 
 const router = Router();
@@ -114,7 +114,7 @@ router.get("/search", async (req, res) => {
       .innerJoin(usersTable, eq(doctorsTable.userId, usersTable.id))
       .where(
         and(
-          sql`${doctorsTable.verificationStatus} = ANY(${approvedStatuses}::text[])`,
+          inArray(doctorsTable.verificationStatus, approvedStatuses),
           specialty ? ilike(doctorsTable.specialty, `%${specialty}%`) : undefined,
           onlineOnly === "true" ? eq(doctorsTable.isOnline, true) : undefined,
         )

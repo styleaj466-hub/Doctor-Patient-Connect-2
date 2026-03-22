@@ -56,7 +56,7 @@ export function Input({ className, label, error, ...props }: InputHTMLAttributes
       {label && <label className="text-sm font-medium text-foreground/80 ml-1">{label}</label>}
       <input 
         className={cn(
-          "flex h-12 w-full rounded-xl border border-border bg-white px-4 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary transition-all duration-200",
+          "flex h-12 w-full rounded-xl border border-border bg-secondary text-foreground px-4 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-primary transition-all duration-200",
           error && "border-destructive focus-visible:ring-destructive",
           className
         )}

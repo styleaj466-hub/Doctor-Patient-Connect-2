@@ -194,13 +194,13 @@ export default function DoctorPatients() {
                 <div className="border-t border-border p-5 space-y-6 bg-secondary/10">
                   {/* Patient Info */}
                   <div className="grid sm:grid-cols-2 gap-4">
-                    <div className="p-4 bg-white rounded-xl border border-border">
+                    <div className="p-4 bg-secondary rounded-xl border border-border">
                       <h4 className="font-bold text-sm mb-3">Symptoms & Notes</h4>
                       <p className="text-sm bg-secondary p-3 rounded-lg mb-2">{c.symptoms}</p>
                       {c.notes && <p className="text-xs text-muted-foreground">{c.notes}</p>}
                     </div>
                     {c.patientDetails && (
-                      <div className="p-4 bg-white rounded-xl border border-border">
+                      <div className="p-4 bg-secondary rounded-xl border border-border">
                         <h4 className="font-bold text-sm mb-3">Patient Details</h4>
                         <div className="space-y-1 text-sm">
                           {c.patientDetails.bloodGroup && <div><span className="text-muted-foreground">Blood Group:</span> {c.patientDetails.bloodGroup}</div>}
@@ -220,7 +220,7 @@ export default function DoctorPatients() {
                       <h4 className="font-bold text-sm mb-3 flex items-center gap-2"><FileText className="w-4 h-4 text-primary" /> Prescriptions Sent</h4>
                       <div className="space-y-2">
                         {c.prescriptions.map(p => (
-                          <div key={p.id} className="p-3 bg-white rounded-xl border border-border text-sm">
+                          <div key={p.id} className="p-3 bg-secondary rounded-xl border border-border text-sm">
                             <p className="font-medium">{p.content}</p>
                             {p.notes && <p className="text-xs text-muted-foreground mt-1">{p.notes}</p>}
                             {p.documentUrl && (
@@ -235,7 +235,7 @@ export default function DoctorPatients() {
                   )}
 
                   {/* Send New Prescription */}
-                  <div className="p-4 bg-white rounded-xl border border-border">
+                  <div className="p-4 bg-secondary rounded-xl border border-border">
                     <h4 className="font-bold text-sm mb-3 flex items-center gap-2"><FileText className="w-4 h-4 text-primary" /> Send Prescription / Document</h4>
                     <div className="space-y-2">
                       <textarea
@@ -283,7 +283,7 @@ export default function DoctorPatients() {
                           const key = `${c.id}-${m.id}`;
                           const df = delForm[key] || { status: m.deliveryStatus, note: m.deliveryNote || "" };
                           return (
-                            <div key={m.id} className="p-4 bg-white rounded-xl border border-border text-sm">
+                            <div key={m.id} className="p-4 bg-secondary rounded-xl border border-border text-sm">
                               <div className="flex justify-between items-start mb-2">
                                 <div>
                                   <div className="font-medium">{m.medications.join(", ")}</div>
@@ -334,7 +334,7 @@ export default function DoctorPatients() {
                   )}
 
                   {/* Order New Medication */}
-                  <div className="p-4 bg-white rounded-xl border border-border">
+                  <div className="p-4 bg-secondary rounded-xl border border-border">
                     <h4 className="font-bold text-sm mb-3 flex items-center gap-2"><Pill className="w-4 h-4 text-accent" /> Order Medication</h4>
                     <div className="space-y-2">
                       <Input

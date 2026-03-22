@@ -70,8 +70,33 @@ export default function ConsultationRoom() {
   const [activeTab, setActiveTab] = useState<"video" | "prescriptions" | "medications">("video");
   const [prescriptionText, setPrescriptionText] = useState("");
   const [documentUrl, setDocumentUrl] = useState("");
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [medsText, setMedsText] = useState("");
   const [medDeliveryNotes, setMedDeliveryNotes] = useState<Record<number, string>>({});
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileUpload = async (file: File) => {
+    setUploadingFile(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`${BASE_URL}/api/upload`, {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      if (!res.ok) throw new Error("Upload failed");
+      const data = await res.json();
+      setDocumentUrl(data.url);
+      setUploadedFileName(data.filename);
+      toast({ title: "File Uploaded", description: `${data.filename} is ready to attach.` });
+    } catch {
+      toast({ variant: "destructive", title: "Upload failed", description: "Please try again." });
+    } finally {
+      setUploadingFile(false);
+    }
+  };
 
   // Payment simulation mode
   const [paymentMode, setPaymentMode] = useState<"success" | "decline">("success");
@@ -180,7 +205,14 @@ export default function ConsultationRoom() {
       }
     };
 
-    // Start polling for signals
+    // ICE connection state — attempt restart on failure
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === "failed") {
+        pc.restartIce();
+      }
+    };
+
+    // Start polling for signals (fast 500ms to reduce call setup latency)
     pollIntervalRef.current = setInterval(async () => {
       const signals = await pollSignals(id, role!);
       for (const sig of signals) {
@@ -205,7 +237,7 @@ export default function ConsultationRoom() {
           }
         }
       }
-    }, 1500);
+    }, 500);
 
     // Doctor creates offer
     if (isInitiatorRef.current) {
@@ -256,6 +288,8 @@ export default function ConsultationRoom() {
       onSuccess: () => {
         setPrescriptionText("");
         setDocumentUrl("");
+        setUploadedFileName(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
         queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] });
         toast({ title: "Prescription Sent" });
       },
@@ -325,7 +359,7 @@ export default function ConsultationRoom() {
               <button
                 type="button"
                 onClick={() => { setPaymentMode("success"); setPaymentError(null); }}
-                className={`flex items-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${paymentMode === "success" ? "border-green-500 bg-green-50 text-green-700" : "border-border bg-white text-muted-foreground hover:border-green-300"}`}
+                className={`flex items-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${paymentMode === "success" ? "border-green-500 bg-green-500/10 text-green-400" : "border-border bg-secondary text-muted-foreground hover:border-green-500/50"}`}
               >
                 <span className="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0" style={{ borderColor: paymentMode === "success" ? "#22c55e" : "#d1d5db" }}>
                   {paymentMode === "success" && <span className="w-2 h-2 rounded-full bg-green-500 inline-block" />}
@@ -335,7 +369,7 @@ export default function ConsultationRoom() {
               <button
                 type="button"
                 onClick={() => { setPaymentMode("decline"); setPaymentError(null); }}
-                className={`flex items-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${paymentMode === "decline" ? "border-red-500 bg-red-50 text-red-700" : "border-border bg-white text-muted-foreground hover:border-red-300"}`}
+                className={`flex items-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${paymentMode === "decline" ? "border-red-500 bg-red-500/10 text-red-400" : "border-border bg-secondary text-muted-foreground hover:border-red-500/50"}`}
               >
                 <span className="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0" style={{ borderColor: paymentMode === "decline" ? "#ef4444" : "#d1d5db" }}>
                   {paymentMode === "decline" && <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />}
@@ -423,7 +457,7 @@ export default function ConsultationRoom() {
 
       {/* Video Area */}
       <div className="flex-1 flex flex-col gap-4 min-h-0">
-        <div className="flex items-center justify-between bg-white px-5 py-3 rounded-2xl shadow-sm border border-border shrink-0">
+        <div className="flex items-center justify-between bg-card px-5 py-3 rounded-2xl shadow-sm border border-border shrink-0">
           <div className="flex items-center gap-3">
             <Badge
               variant={consultation.status === "completed" ? "default" : "success"}
@@ -592,19 +626,35 @@ export default function ConsultationRoom() {
                   <textarea
                     value={prescriptionText}
                     onChange={(e) => setPrescriptionText(e.target.value)}
-                    placeholder="Write prescription (optional if adding doc link)..."
-                    className="w-full text-sm p-3 border border-border rounded-xl resize-none focus:ring-2 focus:ring-primary outline-none"
+                    placeholder="Write prescription notes (optional if attaching file)..."
+                    className="w-full text-sm p-3 border border-border rounded-xl resize-none focus:ring-2 focus:ring-primary outline-none bg-secondary text-foreground"
                     rows={2}
                   />
-                  <div className="relative">
-                    <Paperclip className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                    <input
-                      value={documentUrl}
-                      onChange={(e) => setDocumentUrl(e.target.value)}
-                      placeholder="Document URL (Google Drive, PDF link…)"
-                      className="w-full pl-9 pr-3 py-2 text-xs border border-border rounded-xl focus:ring-2 focus:ring-primary outline-none"
-                    />
-                  </div>
+                  {/* Hidden file input */}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.txt"
+                    onChange={e => { const f = e.target.files?.[0]; if (f) handleFileUpload(f); }}
+                  />
+                  {uploadedFileName ? (
+                    <div className="flex items-center gap-2 px-3 py-2 bg-primary/10 border border-primary/20 rounded-xl text-xs text-primary">
+                      <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate flex-1">{uploadedFileName}</span>
+                      <button type="button" onClick={() => { setDocumentUrl(""); setUploadedFileName(null); }} className="text-muted-foreground hover:text-destructive transition-colors">✕</button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingFile}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs border border-dashed border-border rounded-xl text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+                    >
+                      {uploadingFile ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
+                      {uploadingFile ? "Uploading…" : "Attach file (PDF, image, Word, text)"}
+                    </button>
+                  )}
                   <Button type="submit" className="w-full h-10" disabled={!prescriptionText.trim() && !documentUrl.trim()} isLoading={prescribeMutation.isPending}>
                     <Send className="w-4 h-4 mr-2" /> Send Rx
                   </Button>

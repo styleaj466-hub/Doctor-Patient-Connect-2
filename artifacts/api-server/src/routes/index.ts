@@ -6,6 +6,8 @@ import patientsRouter from "./patients";
 import consultationsRouter from "./consultations";
 import adminRouter from "./admin";
 import webrtcRouter from "./webrtc";
+import uploadRouter from "./upload";
+import appointmentsRouter from "./appointments";
 
 const router: IRouter = Router();
 
@@ -16,5 +18,7 @@ router.use("/patients", patientsRouter);
 router.use("/consultations", consultationsRouter);
 router.use("/admin", adminRouter);
 router.use("/webrtc", webrtcRouter);
+router.use("/upload", uploadRouter);
+router.use("/appointments", appointmentsRouter);
 
 export default router;

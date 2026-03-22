@@ -29,10 +29,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
     patient: [
       { label: "Dashboard", href: "/patient/dashboard", icon: LayoutDashboard },
       { label: "Find Doctors", href: "/patient/doctors", icon: Search },
+      { label: "Appointments", href: "/patient/appointments", icon: Calendar },
       { label: "My Records", href: "/patient/records", icon: FileText },
     ],
     doctor: [
       { label: "Dashboard", href: "/doctor/dashboard", icon: LayoutDashboard },
+      { label: "Appointments", href: "/doctor/appointments", icon: Calendar },
+      { label: "Patient Records", href: "/doctor/patients", icon: Users },
       { label: "My Profile", href: "/doctor/profile", icon: Settings },
     ],
     admin: [
@@ -46,7 +49,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
       {/* Mobile Header */}
-      <div className="md:hidden flex items-center justify-between p-4 bg-white border-b border-border sticky top-0 z-50">
+      <div className="md:hidden flex items-center justify-between p-4 bg-card border-b border-border sticky top-0 z-50">
         <Link href="/" className="flex items-center gap-2 text-primary">
           <HeartPulse className="w-6 h-6" />
           <span className="font-display font-bold text-lg">MediConnect</span>
@@ -58,17 +61,17 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
       {/* Sidebar */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-border transform transition-transform duration-300 ease-in-out md:translate-x-0 md:static md:flex md:flex-col",
+        "fixed inset-y-0 left-0 z-40 w-64 bg-card border-r border-border transform transition-transform duration-300 ease-in-out md:translate-x-0 md:static md:flex md:flex-col",
         mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
       )}>
-        <div className="p-6 flex items-center gap-3 hidden md:flex">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
+        <div className="p-6 items-center gap-3 hidden md:flex">
+          <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center text-primary">
             <HeartPulse className="w-6 h-6" />
           </div>
           <span className="font-display font-bold text-xl text-foreground">MediConnect</span>
         </div>
 
-        <div className="px-4 py-6 md:py-2 flex-1 flex flex-col gap-2 overflow-y-auto">
+        <div className="px-4 py-6 md:py-2 flex-1 flex flex-col gap-1 overflow-y-auto">
           <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-3">Menu</div>
           {links.map((link) => {
             const Icon = link.icon;
@@ -82,7 +85,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                   "flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium transition-all",
                   isActive 
                     ? "bg-primary text-primary-foreground shadow-md shadow-primary/20" 
-                    : "text-foreground/70 hover:bg-secondary hover:text-foreground"
+                    : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                 )}
               >
                 <Icon className="w-5 h-5" />
@@ -93,8 +96,8 @@ export function AppLayout({ children }: { children: ReactNode }) {
         </div>
 
         <div className="p-4 border-t border-border">
-          <div className="flex items-center gap-3 px-3 py-3 mb-4 rounded-xl bg-secondary/50">
-            <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">
+          <div className="flex items-center gap-3 px-3 py-3 mb-3 rounded-xl bg-secondary/60">
+            <div className="w-9 h-9 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-sm">
               {user?.name?.charAt(0) || "U"}
             </div>
             <div className="flex flex-col flex-1 overflow-hidden">
@@ -104,7 +107,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           </div>
           <button 
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-destructive/80 hover:bg-destructive/10 hover:text-destructive transition-colors"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-destructive/70 hover:bg-destructive/10 hover:text-destructive transition-colors"
           >
             <LogOut className="w-5 h-5" />
             Sign Out
@@ -115,15 +118,14 @@ export function AppLayout({ children }: { children: ReactNode }) {
       {/* Main Content */}
       <main className="flex-1 flex flex-col max-w-full overflow-hidden">
         {/* Desktop Header */}
-        <header className="hidden md:flex h-16 bg-white/50 backdrop-blur-md border-b border-border items-center justify-between px-8 sticky top-0 z-30">
+        <header className="hidden md:flex h-16 bg-card/60 backdrop-blur-md border-b border-border items-center justify-between px-8 sticky top-0 z-30">
           <div className="text-sm font-medium text-muted-foreground">
             {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
           </div>
           <div className="flex items-center gap-4">
-            <button className="w-10 h-10 rounded-full hover:bg-secondary flex items-center justify-center text-foreground/70 transition-colors relative">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-2 right-2 w-2 h-2 bg-destructive rounded-full border border-white"></span>
-            </button>
+            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-sm">
+              {user?.name?.charAt(0) || "U"}
+            </div>
           </div>
         </header>
 
@@ -135,7 +137,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       {/* Mobile overlay */}
       {mobileMenuOpen && (
         <div 
-          className="fixed inset-0 bg-black/20 backdrop-blur-sm z-30 md:hidden"
+          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-30 md:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}

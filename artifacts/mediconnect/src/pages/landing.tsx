@@ -6,7 +6,7 @@ export default function Landing() {
   return (
     <PageTransition className="min-h-screen bg-background flex flex-col">
       {/* Navbar */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-b border-border">
+      <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b border-border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
           <div className="flex items-center gap-2 text-primary">
             <HeartPulse className="w-8 h-8" />
@@ -98,7 +98,7 @@ export default function Landing() {
         </div>
 
         {/* Features Section */}
-        <div className="bg-white py-24">
+        <div className="bg-secondary/20 py-24">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-2xl mx-auto mb-16">
               <h2 className="text-3xl font-display font-bold mb-4">Everything you need for your health</h2>

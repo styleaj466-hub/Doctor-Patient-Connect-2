@@ -6,3 +6,4 @@ export * from "./prescriptions";
 export * from "./medications";
 export * from "./sessions";
 export * from "./webrtc_signals";
+export * from "./appointments";

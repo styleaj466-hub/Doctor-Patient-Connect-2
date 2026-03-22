@@ -31,7 +31,7 @@ export default function PatientRecords() {
             <Card key={record.id} className="p-0 overflow-hidden">
               <div className="bg-secondary/50 p-4 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shadow-sm">
+                  <div className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center shadow-sm">
                     <Calendar className="w-5 h-5 text-primary" />
                   </div>
                   <div>
@@ -57,7 +57,7 @@ export default function PatientRecords() {
                     {record.prescriptions && record.prescriptions.length > 0 ? (
                       <ul className="space-y-2">
                         {record.prescriptions.map(p => (
-                          <li key={p.id} className="text-sm bg-white p-3 rounded-lg border shadow-sm">
+                          <li key={p.id} className="text-sm bg-secondary p-3 rounded-lg border shadow-sm">
                             <div className="font-medium mb-1">{p.content}</div>
                             {p.notes && <div className="text-xs text-muted-foreground">{p.notes}</div>}
                             {p.documentUrl && (
@@ -81,7 +81,7 @@ export default function PatientRecords() {
                     {record.medications && record.medications.length > 0 ? (
                       <ul className="space-y-3">
                         {record.medications.map(m => (
-                          <li key={m.id} className="text-sm bg-white p-3 rounded-lg border shadow-sm">
+                          <li key={m.id} className="text-sm bg-secondary p-3 rounded-lg border shadow-sm">
                             <div className="flex justify-between items-start mb-2">
                               <div className="font-medium text-primary">{m.pharmacyName || 'Standard Pharmacy'}</div>
                               <Badge variant={m.deliveryStatus === 'delivered' ? 'success' : 'warning'} className="capitalize text-[10px]">

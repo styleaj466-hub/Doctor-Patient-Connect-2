@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 import { PageTransition, Button, Badge } from "@/components/ui-elements";
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+  ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from "recharts";
 import {
   Upload, FlaskConical, Loader2, Pill, AlertTriangle, CheckCircle2,
@@ -138,11 +138,11 @@ export default function RxAnalysis() {
     }
   };
 
-  const chartData = analysis?.forecasting.progressMilestones.map((m) => ({
+  const chartData = analysis?.forecasting.progressMilestones.map((m: any) => ({
     week: `Wk ${m.week}`,
-    "Without Medication": m.withoutMed,
-    "With Medication": m.withMed,
-    "AI Optimized": m.optimized,
+    "Without Medication": m.withoutMed ?? m.without_med ?? null,
+    "With Medication": m.withMed ?? m.with_med ?? null,
+    "AI Optimised": m.optimized ?? m.optimised ?? m.aiOptimized ?? m.ai_optimized ?? null,
     milestone: m.milestone,
   })) ?? [];
 
@@ -397,18 +397,14 @@ export default function RxAnalysis() {
                 </div>
 
                 <ResponsiveContainer width="100%" height={280}>
-                  <AreaChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
+                  <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
                     <defs>
-                      <linearGradient id="colorOpt" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#22c55e" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="colorMed" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
+                      <linearGradient id="rxColorMed" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.25} />
                         <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                       </linearGradient>
-                      <linearGradient id="colorNoMed" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.2} />
+                      <linearGradient id="rxColorNoMed" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.18} />
                         <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
                       </linearGradient>
                     </defs>
@@ -420,10 +416,10 @@ export default function RxAnalysis() {
                       formatter={(v: any) => [`${v}%`, undefined]}
                     />
                     <Legend wrapperStyle={{ fontSize: "12px" }} />
-                    <Area type="monotone" dataKey="Without Medication" stroke="#ef4444" fill="url(#colorNoMed)" strokeWidth={2} dot={false} />
-                    <Area type="monotone" dataKey="With Medication" stroke="#3b82f6" fill="url(#colorMed)" strokeWidth={2} dot={false} />
-                    <Area type="monotone" dataKey="AI Optimised" stroke="#22c55e" fill="url(#colorOpt)" strokeWidth={2.5} dot={false} />
-                  </AreaChart>
+                    <Area type="monotone" dataKey="Without Medication" stroke="#ef4444" fill="url(#rxColorNoMed)" strokeWidth={2} dot={false} />
+                    <Area type="monotone" dataKey="With Medication" stroke="#3b82f6" fill="url(#rxColorMed)" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="AI Optimised" stroke="#22c55e" strokeWidth={2.5} dot={{ r: 3, fill: "#22c55e" }} strokeDasharray="6 3" connectNulls />
+                  </ComposedChart>
                 </ResponsiveContainer>
 
                 {analysis.forecasting.recoveryFactors && (

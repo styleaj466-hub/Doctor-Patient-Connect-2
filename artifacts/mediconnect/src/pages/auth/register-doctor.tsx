@@ -53,6 +53,10 @@ export default function RegisterDoctor() {
           setNmcStatus("not_found");
           return;
         }
+        if (res.status === 503) {
+          setNmcStatus("error");
+          return;
+        }
         if (!res.ok) {
           setNmcStatus("error");
           return;
@@ -80,12 +84,19 @@ export default function RegisterDoctor() {
   };
 
   if (successResult) {
+    const isVerified = successResult.nmcVerified;
+    const wasUnreachable = successResult.nmcUnreachable;
+
     return (
       <PageTransition className="min-h-screen bg-secondary flex items-center justify-center p-4">
         <Card className="max-w-md w-full p-8 text-center">
-          {successResult.nmcVerified ? (
+          {isVerified ? (
             <div className="w-16 h-16 bg-green-500/20 text-green-400 rounded-full flex items-center justify-center mx-auto mb-6">
               <ShieldCheck className="w-8 h-8" />
+            </div>
+          ) : wasUnreachable ? (
+            <div className="w-16 h-16 bg-orange-500/20 text-orange-400 rounded-full flex items-center justify-center mx-auto mb-6">
+              <AlertCircle className="w-8 h-8" />
             </div>
           ) : (
             <div className="w-16 h-16 bg-yellow-500/20 text-yellow-400 rounded-full flex items-center justify-center mx-auto mb-6">
@@ -93,9 +104,15 @@ export default function RegisterDoctor() {
             </div>
           )}
           <h2 className="text-2xl font-bold mb-2">Registration Complete</h2>
-          <p className="text-muted-foreground mb-8">{successResult.message}</p>
+          <p className="text-muted-foreground mb-6">{successResult.message}</p>
+          {wasUnreachable && !isVerified && (
+            <div className="p-4 bg-orange-500/10 border border-orange-500/30 rounded-xl text-left mb-6">
+              <p className="text-sm text-orange-400 font-semibold">What to do next:</p>
+              <p className="text-sm text-orange-400/80 mt-1">Log in and go to your dashboard — there you'll find a <strong>"Retry NMC Verification"</strong> button. Once the NMC server is back online, tap it to get instantly verified.</p>
+            </div>
+          )}
           <div className="p-4 bg-secondary rounded-xl text-left mb-8">
-            <div className="text-sm font-medium">Status: <span className={`font-bold uppercase ${successResult.nmcVerified ? "text-green-400" : "text-yellow-400"}`}>{successResult.verificationStatus}</span></div>
+            <div className="text-sm font-medium">Status: <span className={`font-bold uppercase ${isVerified ? "text-green-400" : "text-yellow-400"}`}>{successResult.verificationStatus}</span></div>
           </div>
           <Link href="/login"><Button className="w-full">Go to Login</Button></Link>
         </Card>

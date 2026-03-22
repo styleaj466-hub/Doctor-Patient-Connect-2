@@ -14,7 +14,11 @@ router.get("/nmc-lookup", async (req, res) => {
     return;
   }
   try {
-    const record = await lookupNMC(regNo.trim());
+    const { record, unreachable } = await lookupNMC(regNo.trim());
+    if (unreachable) {
+      res.status(503).json({ error: "NMC server unreachable", unreachable: true });
+      return;
+    }
     if (!record) {
       res.status(404).json({ found: false });
       return;
@@ -22,7 +26,7 @@ router.get("/nmc-lookup", async (req, res) => {
     res.json({ found: true, ...record });
   } catch (err) {
     req.log.error({ err }, "NMC lookup error");
-    res.status(500).json({ error: "NMC lookup failed" });
+    res.status(503).json({ error: "NMC lookup failed", unreachable: true });
   }
 });
 
@@ -128,9 +132,12 @@ router.post("/register/doctor", async (req, res) => {
       userId: user.id,
       nmcVerified: nmcResult.verified,
       verificationStatus,
+      nmcUnreachable: nmcResult.unreachable,
       message: nmcResult.verified
         ? "Your registration has been verified with NMC. You can now log in and complete your profile."
-        : "We could not automatically verify your registration with NMC. Your application has been submitted for manual review. You will be notified via email once approved.",
+        : nmcResult.unreachable
+          ? "The NMC server was temporarily unreachable during your registration. Your application is pending — you can retry NMC verification from your dashboard once the server is back online."
+          : "We could not automatically verify your registration with NMC. Your application has been submitted for manual review. You will be notified via email once approved.",
     });
   } catch (err) {
     req.log.error({ err }, "Doctor register error");
@@ -183,6 +190,76 @@ router.post("/login", async (req, res) => {
     });
   } catch (err) {
     req.log.error({ err }, "Login error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// Re-verify NMC for a pending doctor (authenticated)
+router.post("/nmc-reverify", async (req, res) => {
+  try {
+    const token = req.cookies?.["session_token"] || req.headers.authorization?.replace("Bearer ", "");
+    if (!token) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const sessions = await db.select().from(sessionsTable).where(eq(sessionsTable.token, token)).limit(1);
+    if (sessions.length === 0 || sessions[0].expiresAt < new Date()) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const users = await db.select().from(usersTable).where(eq(usersTable.id, sessions[0].userId)).limit(1);
+    if (users.length === 0 || users[0].role !== "doctor") {
+      res.status(403).json({ error: "Only doctors can re-verify" });
+      return;
+    }
+
+    const docs = await db.select().from(doctorsTable).where(eq(doctorsTable.userId, users[0].id)).limit(1);
+    if (docs.length === 0) {
+      res.status(404).json({ error: "Doctor profile not found" });
+      return;
+    }
+
+    const doctor = docs[0];
+    if (doctor.verificationStatus === "nmc_verified" || doctor.verificationStatus === "manually_approved") {
+      res.json({ alreadyVerified: true, verificationStatus: doctor.verificationStatus });
+      return;
+    }
+
+    const nmcResult = await verifyWithNMC(
+      doctor.registrationNumber,
+      doctor.year,
+      doctor.stateCouncil,
+      doctor.fatherName,
+    );
+
+    if (nmcResult.unreachable) {
+      res.status(503).json({
+        error: "NMC server still unreachable",
+        unreachable: true,
+        message: "The NMC server is still temporarily unavailable. Please try again in a few minutes.",
+      });
+      return;
+    }
+
+    if (nmcResult.verified) {
+      await db
+        .update(doctorsTable)
+        .set({ verificationStatus: "nmc_verified", nmcVerified: true })
+        .where(eq(doctorsTable.id, doctor.id));
+    }
+
+    res.json({
+      verified: nmcResult.verified,
+      unreachable: false,
+      verificationStatus: nmcResult.verified ? "nmc_verified" : "pending",
+      message: nmcResult.verified
+        ? "Your NMC registration has been successfully verified! You can now access the platform."
+        : "Your registration number could not be verified with NMC. Your application will be reviewed manually by an admin.",
+    });
+  } catch (err) {
+    req.log.error({ err }, "NMC re-verify error");
     res.status(500).json({ error: "Internal server error" });
   }
 });

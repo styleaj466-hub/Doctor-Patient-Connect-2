@@ -1,18 +1,45 @@
 import { useAuth } from "@/lib/auth";
 import { useGetDoctorNotifications, useUpdateAvailability, useRespondToConsultation } from "@workspace/api-client-react";
 import { PageTransition, Card, Button, Badge } from "@/components/ui-elements";
-import { Bell, Activity, CheckCircle2, XCircle, Power, Video, Users, ClipboardList } from "lucide-react";
+import { Bell, Activity, CheckCircle2, XCircle, Power, Video, Users, ClipboardList, RefreshCw, ShieldCheck } from "lucide-react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+const BASE_URL = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export default function DoctorDashboard() {
   const { user, refreshAuth } = useAuth();
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
+  const [reverifyState, setReverifyState] = useState<"idle" | "loading" | "success" | "unreachable" | "not_found">("idle");
+  const [reverifyMsg, setReverifyMsg] = useState("");
 
   const { data: requests, isLoading } = useGetDoctorNotifications();
   const updateAvail = useUpdateAvailability();
   const respondReq = useRespondToConsultation();
+
+  const handleReverify = async () => {
+    setReverifyState("loading");
+    try {
+      const res = await fetch(`${BASE_URL}/api/auth/nmc-reverify`, { method: "POST", credentials: "include" });
+      const data = await res.json();
+      if (res.status === 503 || data.unreachable) {
+        setReverifyState("unreachable");
+        setReverifyMsg(data.message || "NMC server still unreachable. Try again in a few minutes.");
+      } else if (data.verified || data.alreadyVerified) {
+        setReverifyState("success");
+        setReverifyMsg(data.message || "NMC verified successfully!");
+        await refreshAuth();
+      } else {
+        setReverifyState("not_found");
+        setReverifyMsg(data.message || "Registration not found in NMC records.");
+      }
+    } catch {
+      setReverifyState("unreachable");
+      setReverifyMsg("Could not reach the server. Please try again.");
+    }
+  };
 
   const toggleStatus = () => {
     updateAvail.mutate({ data: { isOnline: !user.isOnline } }, {
@@ -37,12 +64,49 @@ export default function DoctorDashboard() {
     <PageTransition className="max-w-5xl mx-auto space-y-6">
       
       {/* Verification Banner */}
-      {user.verificationStatus === 'pending' && (
-        <div className="bg-yellow-500/10 border border-yellow-500/20 text-yellow-800 p-4 rounded-xl flex items-start gap-3">
-          <Activity className="w-5 h-5 shrink-0 mt-0.5" />
+      {user.verificationStatus === 'pending' && reverifyState !== 'success' && (
+        <div className="bg-yellow-500/10 border border-yellow-500/30 p-5 rounded-xl">
+          <div className="flex items-start gap-3">
+            <Activity className="w-5 h-5 shrink-0 mt-0.5 text-yellow-400" />
+            <div className="flex-1 min-w-0">
+              <h4 className="font-bold text-yellow-400">Verification Pending</h4>
+              <p className="text-sm mt-1 text-yellow-400/80">
+                Your NMC registration could not be verified automatically. You cannot accept consultations until an admin approves you — or you can retry NMC verification below if the server was temporarily down.
+              </p>
+
+              {/* Retry result messages */}
+              {reverifyState === 'unreachable' && (
+                <p className="text-sm mt-2 text-orange-400">{reverifyMsg}</p>
+              )}
+              {reverifyState === 'not_found' && (
+                <p className="text-sm mt-2 text-red-400">{reverifyMsg}</p>
+              )}
+
+              <div className="mt-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-yellow-500/40 text-yellow-400 hover:bg-yellow-500/10"
+                  onClick={handleReverify}
+                  isLoading={reverifyState === 'loading'}
+                  disabled={reverifyState === 'loading'}
+                >
+                  <RefreshCw className="w-3.5 h-3.5 mr-2" />
+                  {reverifyState === 'loading' ? 'Contacting NMC...' : 'Retry NMC Verification'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Success banner after re-verify */}
+      {reverifyState === 'success' && (
+        <div className="bg-green-500/10 border border-green-500/30 p-4 rounded-xl flex items-center gap-3">
+          <ShieldCheck className="w-5 h-5 text-green-400 shrink-0" />
           <div>
-            <h4 className="font-bold">Verification Pending</h4>
-            <p className="text-sm mt-1">Your NMC registration is being verified. You cannot accept consultations until approved by an admin.</p>
+            <h4 className="font-bold text-green-400">NMC Verified!</h4>
+            <p className="text-sm text-green-400/80 mt-0.5">{reverifyMsg}</p>
           </div>
         </div>
       )}

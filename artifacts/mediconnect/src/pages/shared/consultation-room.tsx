@@ -20,7 +20,18 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 
 const BASE_URL = import.meta.env.BASE_URL.replace(/\/$/, "");
-const STUN = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+const STUN = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun2.l.google.com:19302" },
+    { urls: "stun:stun3.l.google.com:19302" },
+    { urls: "stun:stun4.l.google.com:19302" },
+    { urls: "stun:stun.services.mozilla.com" },
+    { urls: "stun:stun.cloudflare.com:3478" },
+  ],
+  iceCandidatePoolSize: 10,
+};
 
 async function sendSignal(consultationId: number, fromRole: string, toRole: string, signal: unknown) {
   await fetch(`${BASE_URL}/api/webrtc/signal/${consultationId}`, {
@@ -62,6 +73,10 @@ export default function ConsultationRoom() {
   const [medsText, setMedsText] = useState("");
   const [medDeliveryNotes, setMedDeliveryNotes] = useState<Record<number, string>>({});
 
+  // Payment simulation mode
+  const [paymentMode, setPaymentMode] = useState<"success" | "decline">("success");
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+
   // WebRTC state
   const [inCall, setInCall] = useState(false);
   const [micOn, setMicOn] = useState(true);
@@ -71,11 +86,19 @@ export default function ConsultationRoom() {
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null); // stores remote stream for late-mount
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const iceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
   const isInitiatorRef = useRef(false); // doctor = initiator
+
+  // Apply remote stream to video element as soon as both are ready
+  useEffect(() => {
+    if (remoteVideoRef.current && remoteStreamRef.current) {
+      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+    }
+  }, [remoteConnected]);
 
   const stopCall = useCallback(() => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -83,6 +106,8 @@ export default function ConsultationRoom() {
     if (pcRef.current) pcRef.current.close();
     pcRef.current = null;
     localStreamRef.current = null;
+    remoteStreamRef.current = null;
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     setInCall(false);
     setRemoteConnected(false);
   }, []);
@@ -131,8 +156,12 @@ export default function ConsultationRoom() {
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
     pc.ontrack = (evt) => {
-      if (remoteVideoRef.current && evt.streams[0]) {
-        remoteVideoRef.current.srcObject = evt.streams[0];
+      if (evt.streams[0]) {
+        remoteStreamRef.current = evt.streams[0];
+        // Apply immediately if the video element is already mounted
+        if (remoteVideoRef.current) {
+          remoteVideoRef.current.srcObject = evt.streams[0];
+        }
         setRemoteConnected(true);
       }
     };
@@ -193,6 +222,14 @@ export default function ConsultationRoom() {
 
   // ── Payment ──────────────────────────────────────────────────────────────
   const handlePayment = () => {
+    setPaymentError(null);
+    if (paymentMode === "decline") {
+      // Simulate a card declined error — do not call confirm
+      setTimeout(() => {
+        setPaymentError("Your card was declined. Please use a different payment method or try again.");
+      }, 1000);
+      return;
+    }
     payMutation.mutate({ id }, {
       onSuccess: () => {
         confirmMutation.mutate({ id }, {
@@ -281,19 +318,48 @@ export default function ConsultationRoom() {
           <h2 className="text-2xl font-display font-bold text-center mb-1">Request Accepted!</h2>
           <p className="text-muted-foreground text-center mb-8">Dr. {consultation.doctor?.name} is ready for your consultation.</p>
 
-          {/* Sandbox Payment Card */}
-          <div className="border border-border rounded-2xl overflow-hidden mb-6">
-            <div className="bg-primary/5 px-5 py-3 flex items-center gap-2 border-b border-border">
-              <CreditCard className="w-4 h-4 text-primary" />
-              <span className="font-bold text-sm">Sandbox Payment Gateway</span>
-              <Badge variant="outline" className="ml-auto text-xs">TEST MODE</Badge>
+          {/* Test Payment Mode Selector */}
+          <div className="mb-5">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Simulate Payment Outcome</p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => { setPaymentMode("success"); setPaymentError(null); }}
+                className={`flex items-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${paymentMode === "success" ? "border-green-500 bg-green-50 text-green-700" : "border-border bg-white text-muted-foreground hover:border-green-300"}`}
+              >
+                <span className="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0" style={{ borderColor: paymentMode === "success" ? "#22c55e" : "#d1d5db" }}>
+                  {paymentMode === "success" && <span className="w-2 h-2 rounded-full bg-green-500 inline-block" />}
+                </span>
+                <span>✓ Successful</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setPaymentMode("decline"); setPaymentError(null); }}
+                className={`flex items-center gap-2 p-3 rounded-xl border-2 text-sm font-medium transition-all ${paymentMode === "decline" ? "border-red-500 bg-red-50 text-red-700" : "border-border bg-white text-muted-foreground hover:border-red-300"}`}
+              >
+                <span className="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0" style={{ borderColor: paymentMode === "decline" ? "#ef4444" : "#d1d5db" }}>
+                  {paymentMode === "decline" && <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />}
+                </span>
+                <span>✗ Declined</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Auto-filled Test Card */}
+          <div className={`border-2 rounded-2xl overflow-hidden mb-5 transition-colors ${paymentMode === "decline" ? "border-red-200" : "border-green-200"}`}>
+            <div className={`px-5 py-3 flex items-center gap-2 border-b ${paymentMode === "decline" ? "bg-red-50 border-red-200" : "bg-green-50 border-green-200"}`}>
+              <CreditCard className={`w-4 h-4 ${paymentMode === "decline" ? "text-red-600" : "text-green-600"}`} />
+              <span className="font-bold text-sm">
+                {paymentMode === "decline" ? "Test Card — Will Decline" : "Test Card — Will Succeed"}
+              </span>
+              <Badge variant="outline" className="ml-auto text-xs border-primary/30 text-primary">STRIPE TEST</Badge>
             </div>
             <div className="p-5 space-y-4">
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground">Card Number</label>
-                <div className="flex items-center gap-2 px-3 py-2.5 border border-border rounded-xl bg-muted/30 text-sm font-mono tracking-widest">
-                  4242 4242 4242 4242
-                  <span className="ml-auto text-muted-foreground text-xs font-sans">VISA</span>
+                <div className={`flex items-center gap-2 px-3 py-2.5 border rounded-xl text-sm font-mono tracking-widest ${paymentMode === "decline" ? "border-red-200 bg-red-50/50 text-red-700" : "border-green-200 bg-green-50/50 text-green-700"}`}>
+                  {paymentMode === "decline" ? "4000 0000 0000 0002" : "4242 4242 4242 4242"}
+                  <span className="ml-auto text-xs font-sans opacity-60">VISA</span>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -302,7 +368,7 @@ export default function ConsultationRoom() {
                   <div className="px-3 py-2.5 border border-border rounded-xl bg-muted/30 text-sm font-mono">12 / 28</div>
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground">CVV</label>
+                  <label className="text-xs font-medium text-muted-foreground">CVC</label>
                   <div className="px-3 py-2.5 border border-border rounded-xl bg-muted/30 text-sm font-mono">123</div>
                 </div>
               </div>
@@ -313,17 +379,25 @@ export default function ConsultationRoom() {
             </div>
           </div>
 
+          {/* Payment error */}
+          {paymentError && (
+            <div className="flex items-start gap-2 mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{paymentError}</span>
+            </div>
+          )}
+
           <Button
             size="lg"
-            className="w-full text-base h-13"
+            className={`w-full text-base h-13 ${paymentMode === "decline" ? "bg-red-600 hover:bg-red-700 border-0" : ""}`}
             onClick={handlePayment}
             isLoading={payMutation.isPending || confirmMutation.isPending}
           >
             <CreditCard className="w-4 h-4 mr-2" />
-            Pay ₹{fee} — Join Consultation
+            {paymentMode === "decline" ? "Test Declined Payment" : `Pay ₹${fee} — Join Consultation`}
           </Button>
           <p className="text-center text-xs text-muted-foreground mt-3 flex items-center justify-center gap-1">
-            <Shield className="w-3 h-3" /> Sandbox mode — no real payment processed
+            <Shield className="w-3 h-3" /> Stripe test environment — no real charges
           </p>
         </Card>
       </PageTransition>

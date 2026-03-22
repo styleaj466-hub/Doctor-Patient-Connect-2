@@ -212,51 +212,7 @@ router.get("/notifications", requireRole("doctor"), async (req, res) => {
   }
 });
 
-router.get("/:id", async (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    
-    const doctors = await db
-      .select({
-        id: doctorsTable.id,
-        userId: doctorsTable.userId,
-        name: usersTable.name,
-        email: usersTable.email,
-        phone: doctorsTable.phone,
-        registrationNumber: doctorsTable.registrationNumber,
-        stateCouncil: doctorsTable.stateCouncil,
-        specialty: doctorsTable.specialty,
-        subSpecialty: doctorsTable.subSpecialty,
-        languages: doctorsTable.languages,
-        regions: doctorsTable.regions,
-        experience: doctorsTable.experience,
-        education: doctorsTable.education,
-        bio: doctorsTable.bio,
-        consultationFee: doctorsTable.consultationFee,
-        isOnline: doctorsTable.isOnline,
-        verificationStatus: doctorsTable.verificationStatus,
-        symptoms: doctorsTable.symptoms,
-        rating: doctorsTable.rating,
-        totalConsultations: doctorsTable.totalConsultations,
-      })
-      .from(doctorsTable)
-      .innerJoin(usersTable, eq(doctorsTable.userId, usersTable.id))
-      .where(eq(doctorsTable.id, id))
-      .limit(1);
-
-    if (doctors.length === 0) {
-      res.status(404).json({ error: "Doctor not found" });
-      return;
-    }
-
-    res.json(doctors[0]);
-  } catch (err) {
-    req.log.error({ err }, "Get doctor error");
-    res.status(500).json({ error: "Internal server error" });
-  }
-});
-
-// Get doctor's own consultation history (all patients they've treated)
+// ─── MUST be before /:id ─────────────────────────────────────────────────────
 router.get("/consultations", requireRole("doctor"), async (req, res) => {
   try {
     const doctors = await db.select().from(doctorsTable).where(eq(doctorsTable.userId, req.user!.userId)).limit(1);
@@ -283,12 +239,10 @@ router.get("/consultations", requireRole("doctor"), async (req, res) => {
       .where(eq(consultationsTable.doctorId, doctors[0].id))
       .orderBy(desc(consultationsTable.createdAt));
 
-    // Enrich with prescriptions and medications
     const enriched = await Promise.all(consultations.map(async (c) => {
       const prescs = await db.select().from(prescriptionsTable).where(eq(prescriptionsTable.consultationId, c.id));
       const meds = await db.select().from(medicationOrdersTable).where(eq(medicationOrdersTable.consultationId, c.id));
 
-      // Get patient details
       const [patient] = await db
         .select({
           bloodGroup: patientsTable.bloodGroup,
@@ -329,6 +283,50 @@ router.get("/consultations", requireRole("doctor"), async (req, res) => {
     res.json(enriched);
   } catch (err) {
     req.log.error({ err }, "Get doctor consultations error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/:id", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    
+    const doctors = await db
+      .select({
+        id: doctorsTable.id,
+        userId: doctorsTable.userId,
+        name: usersTable.name,
+        email: usersTable.email,
+        phone: doctorsTable.phone,
+        registrationNumber: doctorsTable.registrationNumber,
+        stateCouncil: doctorsTable.stateCouncil,
+        specialty: doctorsTable.specialty,
+        subSpecialty: doctorsTable.subSpecialty,
+        languages: doctorsTable.languages,
+        regions: doctorsTable.regions,
+        experience: doctorsTable.experience,
+        education: doctorsTable.education,
+        bio: doctorsTable.bio,
+        consultationFee: doctorsTable.consultationFee,
+        isOnline: doctorsTable.isOnline,
+        verificationStatus: doctorsTable.verificationStatus,
+        symptoms: doctorsTable.symptoms,
+        rating: doctorsTable.rating,
+        totalConsultations: doctorsTable.totalConsultations,
+      })
+      .from(doctorsTable)
+      .innerJoin(usersTable, eq(doctorsTable.userId, usersTable.id))
+      .where(eq(doctorsTable.id, id))
+      .limit(1);
+
+    if (doctors.length === 0) {
+      res.status(404).json({ error: "Doctor not found" });
+      return;
+    }
+
+    res.json(doctors[0]);
+  } catch (err) {
+    req.log.error({ err }, "Get doctor error");
     res.status(500).json({ error: "Internal server error" });
   }
 });

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, consultationsTable, webrtcSignalsTable } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, asc } from "drizzle-orm";
 import { requireAuth } from "../middlewares/auth";
 import { randomBytes } from "crypto";
 
@@ -69,7 +69,8 @@ router.get("/signal/:consultationId/:role", requireAuth, async (req, res) => {
           eq(webrtcSignalsTable.consumed, false)
         )
       )
-      .limit(10);
+      .orderBy(asc(webrtcSignalsTable.id))
+      .limit(20);
 
     if (signals.length > 0) {
       await db.update(webrtcSignalsTable)

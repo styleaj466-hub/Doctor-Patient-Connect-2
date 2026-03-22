@@ -1,8 +1,8 @@
-# Workspace
+# MediConnect Workspace
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+MediConnect is a full telemedicine platform connecting patients and verified doctors in India. Built as a pnpm workspace monorepo using TypeScript.
 
 ## Stack
 
@@ -15,82 +15,114 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **Frontend**: React + Vite + Tailwind CSS v4 + Wouter routing + React Query
 
 ## Structure
 
 ```text
 artifacts-monorepo/
-├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
+├── artifacts/
+│   ├── api-server/         # Express API server (all backend)
+│   └── mediconnect/        # React + Vite frontend
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
 │   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts (single workspace package)
-│   └── src/                # Individual .ts scripts, run via `pnpm --filter @workspace/scripts run <script>`
-├── pnpm-workspace.yaml     # pnpm workspace (artifacts/*, lib/*, lib/integrations/*, scripts)
-├── tsconfig.base.json      # Shared TS options (composite, bundler resolution, es2022)
-├── tsconfig.json           # Root TS project references
-└── package.json            # Root package with hoisted devDeps
 ```
 
-## TypeScript & Composite Projects
+## Key Features
 
-Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references. This means:
+### Doctor Flow
+1. **Registration** with NMC verification (name, registration#, year, state council, father name)
+2. Auto-verify against `https://www.nmc.org.in/MCIRest/open/getPaginatedData`
+3. If NMC match fails → pending for admin manual approval
+4. Approval notification by checking verification status
+5. After approval: fill specialty, languages, regions, experience
+6. Toggle online/available status when logged in
 
-- **Always typecheck from the root** — run `pnpm run typecheck` (which runs `tsc --build --emitDeclarationOnly`). This builds the full dependency graph so that cross-package imports resolve correctly. Running `tsc` inside a single package will fail if its dependencies haven't been built yet.
-- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck; actual JS bundling is handled by esbuild/tsx/vite...etc, not `tsc`.
-- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array. `tsc --build` uses this to determine build order and skip up-to-date packages.
+### Patient Flow
+1. Sign up with email/password
+2. Search doctors by symptom → filter by specialty, online status, language/region
+3. Same language/region doctors sorted first
+4. View doctor profile → request consultation with symptoms
+5. Doctor accepts → patient pays (sandbox) → video call
+6. Receive prescriptions + medication orders
+7. Track medication delivery status
 
-## Root Scripts
+### Consultation Flow
+1. Patient requests → doctor gets notification (polling)
+2. Doctor accepts/rejects
+3. If accepted: patient pays sandbox amount
+4. Payment confirmed → roomId generated → both join call
+5. Video call via getUserMedia (local camera preview)
+6. Doctor sends prescription, medication order
+7. Doctor marks completion
 
-- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
-- `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
+### Admin Flow
+- Dashboard with stats
+- Approve/reject pending doctors (manual verification)
+- View NMC verification status per doctor
 
-## Packages
+## Default Admin Account
+- Email: admin@mediconnect.in
+- Password: admin123
 
-### `artifacts/api-server` (`@workspace/api-server`)
+## Database Schema
 
-Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
+Tables:
+- `users` — all users (patient/doctor/admin)
+- `sessions` — auth sessions
+- `doctors` — doctor profiles + verification
+- `patients` — patient profiles
+- `consultations` — consultation records
+- `prescriptions` — doctor prescriptions
+- `medication_orders` — medication delivery tracking
+- `webrtc_signals` — WebRTC signaling (polling-based)
 
-- Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
-- `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
+## Auth
 
-### `lib/db` (`@workspace/db`)
+Session-based auth with cookies (`session_token`). No JWT — server stores sessions in DB.
 
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
+## API Routes
 
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
+- `POST /api/auth/register/patient`
+- `POST /api/auth/register/doctor` (triggers NMC verification)
+- `POST /api/auth/login`
+- `POST /api/auth/logout`
+- `GET /api/auth/me`
+- `PUT /api/doctors/profile`
+- `PUT /api/doctors/availability`
+- `GET /api/doctors/search`
+- `GET /api/doctors/:id`
+- `GET /api/doctors/notifications`
+- `GET /api/patients/profile`
+- `PUT /api/patients/profile`
+- `GET /api/patients/consultations`
+- `GET /api/patients/records`
+- `POST /api/consultations/request`
+- `PUT /api/consultations/:id/respond`
+- `POST /api/consultations/:id/payment`
+- `POST /api/consultations/:id/payment/confirm`
+- `GET /api/consultations/:id`
+- `PUT /api/consultations/:id/complete`
+- `POST /api/consultations/:id/prescription`
+- `POST /api/consultations/:id/medication`
+- `PUT /api/consultations/:id/medication/:medId/status`
+- `GET /api/admin/doctors/pending`
+- `PUT /api/admin/doctors/:id/approve`
+- `PUT /api/admin/doctors/:id/reject`
+- `GET /api/admin/stats`
+- `POST /api/webrtc/token`
+- `POST /api/webrtc/signal/:consultationId`
+- `GET /api/webrtc/signal/:consultationId/:role`
 
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
+## Running Codegen
+```bash
+pnpm --filter @workspace/api-spec run codegen
+```
 
-### `lib/api-spec` (`@workspace/api-spec`)
-
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
-
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
-
-Run codegen: `pnpm --filter @workspace/api-spec run codegen`
-
-### `lib/api-zod` (`@workspace/api-zod`)
-
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+## Database Migration
+```bash
+pnpm --filter @workspace/db run push
+```

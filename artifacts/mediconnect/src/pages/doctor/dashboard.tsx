@@ -1,0 +1,134 @@
+import { useAuth } from "@/lib/auth";
+import { useGetDoctorNotifications, useUpdateAvailability, useRespondToConsultation } from "@workspace/api-client-react";
+import { PageTransition, Card, Button, Badge } from "@/components/ui-elements";
+import { Bell, Activity, CheckCircle2, XCircle, Power, Video } from "lucide-react";
+import { useLocation } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
+
+export default function DoctorDashboard() {
+  const { user, refreshAuth } = useAuth();
+  const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+
+  const { data: requests, isLoading } = useGetDoctorNotifications();
+  const updateAvail = useUpdateAvailability();
+  const respondReq = useRespondToConsultation();
+
+  const toggleStatus = () => {
+    updateAvail.mutate({ data: { isOnline: !user.isOnline } }, {
+      onSuccess: () => refreshAuth()
+    });
+  };
+
+  const handleRespond = (id: number, status: 'accepted' | 'rejected') => {
+    respondReq.mutate({ id, data: { status } }, {
+      onSuccess: (res) => {
+        queryClient.invalidateQueries({ queryKey: ['/api/doctors/notifications'] });
+        if (status === 'accepted') {
+          setLocation(`/doctor/consultation/${res.id}`);
+        }
+      }
+    });
+  };
+
+  const pendingRequests = requests?.filter(r => r.status === 'pending') || [];
+
+  return (
+    <PageTransition className="max-w-5xl mx-auto space-y-6">
+      
+      {/* Verification Banner */}
+      {user.verificationStatus === 'pending' && (
+        <div className="bg-yellow-500/10 border border-yellow-500/20 text-yellow-800 p-4 rounded-xl flex items-start gap-3">
+          <Activity className="w-5 h-5 shrink-0 mt-0.5" />
+          <div>
+            <h4 className="font-bold">Verification Pending</h4>
+            <p className="text-sm mt-1">Your NMC registration is currently being verified. You cannot accept consultations until approved by an admin.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Header Stat Card */}
+      <Card className="p-8 bg-gradient-to-r from-primary to-accent text-white border-0 shadow-lg shadow-primary/20">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+          <div>
+            <h1 className="text-3xl font-display font-bold mb-2">Welcome, Dr. {user.name}</h1>
+            <p className="text-white/80">Manage your consultations and patient requests here.</p>
+          </div>
+          
+          <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20 flex items-center gap-4">
+            <div>
+              <div className="text-sm text-white/70 font-medium mb-1">Current Status</div>
+              <div className="flex items-center gap-2 font-bold text-lg">
+                <span className={`w-3 h-3 rounded-full ${user.isOnline ? 'bg-green-400 shadow-[0_0_10px_rgba(74,222,128,0.8)]' : 'bg-gray-400'}`}></span>
+                {user.isOnline ? 'Online & Available' : 'Offline'}
+              </div>
+            </div>
+            <Button 
+              variant="outline" 
+              className="bg-white/10 border-white/20 text-white hover:bg-white/20 border-0"
+              onClick={toggleStatus}
+              disabled={user.verificationStatus === 'pending'}
+              isLoading={updateAvail.isPending}
+            >
+              <Power className="w-4 h-4 mr-2" />
+              Go {user.isOnline ? 'Offline' : 'Online'}
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Requests */}
+      <h2 className="text-2xl font-bold flex items-center gap-2 mt-8">
+        <Bell className="w-6 h-6 text-primary" />
+        Incoming Requests
+        {pendingRequests.length > 0 && (
+          <span className="bg-destructive text-white text-xs px-2 py-0.5 rounded-full">{pendingRequests.length}</span>
+        )}
+      </h2>
+
+      {isLoading ? (
+        <Card className="h-32 animate-pulse bg-muted/50 p-6" />
+      ) : pendingRequests.length === 0 ? (
+        <Card className="p-12 text-center border-dashed flex flex-col items-center">
+          <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
+            <Video className="w-8 h-8 text-muted-foreground opacity-50" />
+          </div>
+          <h3 className="text-lg font-bold">No active requests</h3>
+          <p className="text-muted-foreground">Make sure your status is set to Online to receive patients.</p>
+        </Card>
+      ) : (
+        <div className="grid gap-4">
+          {pendingRequests.map(req => (
+            <Card key={req.id} className="p-6 flex flex-col md:flex-row gap-6 justify-between items-start md:items-center border-l-4 border-l-primary shadow-md">
+              <div className="flex-1">
+                <div className="flex items-center gap-3 mb-2">
+                  <h3 className="text-xl font-bold">{req.patientName || 'Patient'}</h3>
+                  <Badge variant="warning">Waiting for Response</Badge>
+                </div>
+                <div className="text-sm font-medium mb-1">Symptoms:</div>
+                <p className="text-foreground bg-muted p-3 rounded-lg text-sm">{req.symptoms}</p>
+                {req.notes && <p className="text-sm text-muted-foreground mt-2"><span className="font-semibold">Notes:</span> {req.notes}</p>}
+              </div>
+
+              <div className="flex w-full md:w-auto gap-3 shrink-0">
+                <Button 
+                  variant="outline" 
+                  className="flex-1 text-destructive hover:bg-destructive/10 hover:border-destructive"
+                  onClick={() => handleRespond(req.id, 'rejected')}
+                >
+                  <XCircle className="w-4 h-4 mr-2" /> Reject
+                </Button>
+                <Button 
+                  className="flex-1 bg-green-600 hover:bg-green-700 shadow-green-600/20 text-white border-0"
+                  onClick={() => handleRespond(req.id, 'accepted')}
+                >
+                  <CheckCircle2 className="w-4 h-4 mr-2" /> Accept & Call
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </PageTransition>
+  );
+}

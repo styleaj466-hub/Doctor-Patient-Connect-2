@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { PageTransition, Card, Button, Badge, Input } from "@/components/ui-elements";
 import {
@@ -41,10 +41,12 @@ export default function DoctorPatients() {
   const [expanded, setExpanded] = useState<number | null>(null);
 
   // Per-consultation form state
-  const [rxForm, setRxForm] = useState<Record<number, { content: string; documentUrl: string; notes: string }>>({});
+  const [rxForm, setRxForm] = useState<Record<number, { content: string; documentUrl: string; notes: string; uploadedFileName: string | null }>>({});
   const [medForm, setMedForm] = useState<Record<number, { medications: string; instructions: string; pharmacyName: string }>>({});
   const [delForm, setDelForm] = useState<Record<string, { status: string; note: string }>>({});
   const [submitting, setSubmitting] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<number | null>(null);
+  const fileInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   const fetchConsultations = async () => {
     try {
@@ -61,8 +63,28 @@ export default function DoctorPatients() {
 
   useEffect(() => { fetchConsultations(); }, []);
 
+  const handleFileUpload = async (consultationId: number, file: File) => {
+    setUploading(consultationId);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`${BASE_URL}/api/upload`, { method: "POST", credentials: "include", body: formData });
+      if (!res.ok) throw new Error("Upload failed");
+      const data = await res.json();
+      setRxForm(prev => ({
+        ...prev,
+        [consultationId]: { ...(prev[consultationId] || { content: "", documentUrl: "", notes: "", uploadedFileName: null }), documentUrl: data.url, uploadedFileName: file.name },
+      }));
+      toast({ title: "File uploaded", description: file.name });
+    } catch {
+      toast({ variant: "destructive", title: "Upload failed" });
+    } finally {
+      setUploading(null);
+    }
+  };
+
   const sendPrescription = async (consultationId: number) => {
-    const form = rxForm[consultationId] || { content: "", documentUrl: "", notes: "" };
+    const form = rxForm[consultationId] || { content: "", documentUrl: "", notes: "", uploadedFileName: null };
     if (!form.content && !form.documentUrl) return;
     setSubmitting(`rx-${consultationId}`);
     try {
@@ -73,7 +95,8 @@ export default function DoctorPatients() {
         body: JSON.stringify({ content: form.content || "Document attached", documentUrl: form.documentUrl || undefined, notes: form.notes || undefined }),
       });
       if (!res.ok) throw new Error("Failed");
-      setRxForm(prev => ({ ...prev, [consultationId]: { content: "", documentUrl: "", notes: "" } }));
+      setRxForm(prev => ({ ...prev, [consultationId]: { content: "", documentUrl: "", notes: "", uploadedFileName: null } }));
+      if (fileInputRefs.current[consultationId]) fileInputRefs.current[consultationId]!.value = "";
       toast({ title: "Prescription sent" });
       fetchConsultations();
     } catch {
@@ -93,7 +116,7 @@ export default function DoctorPatients() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ medications: meds, instructions: form.instructions || undefined, pharmacyName: form.pharmacyName || "MediConnect Rx" }),
+        body: JSON.stringify({ medications: meds, instructions: form.instructions || undefined, pharmacyName: form.pharmacyName || "PharmaSense Rx" }),
       });
       if (!res.ok) throw new Error("Failed");
       setMedForm(prev => ({ ...prev, [consultationId]: { medications: "", instructions: "", pharmacyName: "" } }));
@@ -164,7 +187,7 @@ export default function DoctorPatients() {
       <div className="space-y-4">
         {consultations.map(c => {
           const isOpen = expanded === c.id;
-          const rxF = rxForm[c.id] || { content: "", documentUrl: "", notes: "" };
+          const rxF = rxForm[c.id] || { content: "", documentUrl: "", notes: "", uploadedFileName: null };
           const medF = medForm[c.id] || { medications: "", instructions: "", pharmacyName: "" };
 
           return (
@@ -224,8 +247,8 @@ export default function DoctorPatients() {
                             <p className="font-medium">{p.content}</p>
                             {p.notes && <p className="text-xs text-muted-foreground mt-1">{p.notes}</p>}
                             {p.documentUrl && (
-                              <a href={p.documentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-2 text-primary text-xs hover:underline">
-                                <ExternalLink className="w-3 h-3" /> View Document
+                              <a href={p.documentUrl} download rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-2 text-primary text-xs hover:underline">
+                                <ExternalLink className="w-3 h-3" /> Download Document
                               </a>
                             )}
                           </div>
@@ -242,24 +265,37 @@ export default function DoctorPatients() {
                         value={rxF.content}
                         onChange={e => setRxForm(prev => ({ ...prev, [c.id]: { ...rxF, content: e.target.value } }))}
                         placeholder="Prescription text (optional if providing document link)"
-                        className="w-full text-sm p-3 border border-border rounded-xl resize-none focus:ring-2 focus:ring-primary outline-none"
+                        className="w-full text-sm p-3 border border-border rounded-xl resize-none focus:ring-2 focus:ring-primary outline-none bg-secondary text-foreground"
                         rows={2}
                       />
-                      <div className="flex gap-2">
-                        <div className="relative flex-1">
-                          <Paperclip className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                      <div className="flex gap-2 flex-wrap">
+                        <div className="flex-1 min-w-0">
                           <input
-                            value={rxF.documentUrl}
-                            onChange={e => setRxForm(prev => ({ ...prev, [c.id]: { ...rxF, documentUrl: e.target.value } }))}
-                            placeholder="Document link (Google Drive, PDF URL…)"
-                            className="w-full pl-9 pr-3 py-2 text-sm border border-border rounded-xl focus:ring-2 focus:ring-primary outline-none"
+                            type="file"
+                            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.txt"
+                            ref={el => { fileInputRefs.current[c.id] = el; }}
+                            onChange={e => { const f = e.target.files?.[0]; if (f) handleFileUpload(c.id, f); }}
+                            className="hidden"
                           />
+                          <button
+                            type="button"
+                            onClick={() => fileInputRefs.current[c.id]?.click()}
+                            disabled={uploading === c.id}
+                            className="flex items-center gap-2 px-3 py-2 text-sm border border-border rounded-xl hover:border-primary/50 transition-colors text-muted-foreground w-full"
+                          >
+                            {uploading === c.id
+                              ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Uploading…</>
+                              : rxF.uploadedFileName
+                                ? <><Paperclip className="w-3.5 h-3.5 text-primary shrink-0" /><span className="truncate text-foreground">{rxF.uploadedFileName}</span></>
+                                : <><Paperclip className="w-3.5 h-3.5 shrink-0" /> Attach file (PDF, image…)</>
+                            }
+                          </button>
                         </div>
                         <input
                           value={rxF.notes}
                           onChange={e => setRxForm(prev => ({ ...prev, [c.id]: { ...rxF, notes: e.target.value } }))}
                           placeholder="Notes"
-                          className="w-48 px-3 py-2 text-sm border border-border rounded-xl focus:ring-2 focus:ring-primary outline-none"
+                          className="w-36 px-3 py-2 text-sm border border-border rounded-xl focus:ring-2 focus:ring-primary outline-none bg-secondary text-foreground"
                         />
                       </div>
                       <Button

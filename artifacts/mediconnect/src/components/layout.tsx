@@ -52,7 +52,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       <div className="md:hidden flex items-center justify-between p-4 bg-card border-b border-border sticky top-0 z-50">
         <Link href="/" className="flex items-center gap-2 text-primary">
           <HeartPulse className="w-6 h-6" />
-          <span className="font-display font-bold text-lg">MediConnect</span>
+          <span className="font-display font-bold text-lg">PharmaSense</span>
         </Link>
         <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 text-foreground">
           {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -68,7 +68,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
           <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center text-primary">
             <HeartPulse className="w-6 h-6" />
           </div>
-          <span className="font-display font-bold text-xl text-foreground">MediConnect</span>
+          <span className="font-display font-bold text-xl text-foreground">PharmaSense</span>
         </div>
 
         <div className="px-4 py-6 md:py-2 flex-1 flex flex-col gap-1 overflow-y-auto">

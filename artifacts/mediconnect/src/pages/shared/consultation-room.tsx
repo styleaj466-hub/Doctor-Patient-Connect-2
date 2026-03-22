@@ -125,6 +125,13 @@ export default function ConsultationRoom() {
     }
   }, [remoteConnected]);
 
+  // Apply LOCAL stream once the video element mounts (after setInCall(true))
+  useEffect(() => {
+    if (inCall && localVideoRef.current && localStreamRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+    }
+  }, [inCall]);
+
   const stopCall = useCallback(() => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     if (localStreamRef.current) localStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -299,7 +306,7 @@ export default function ConsultationRoom() {
   const handleSendMeds = (e: React.FormEvent) => {
     e.preventDefault();
     const list = medsText.split(",").map((s) => s.trim()).filter(Boolean);
-    medMutation.mutate({ id, data: { medications: list, pharmacyName: "MediConnect Rx" } }, {
+    medMutation.mutate({ id, data: { medications: list, pharmacyName: "PharmaSense Rx" } }, {
       onSuccess: () => {
         setMedsText("");
         queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] });
@@ -604,14 +611,14 @@ export default function ConsultationRoom() {
             <div className="space-y-4 h-full flex flex-col">
               <div className="flex-1 overflow-y-auto space-y-3 pr-1">
                 {consultation.prescriptions?.map((p) => (
-                  <div key={p.id} className="p-3 border border-border rounded-xl bg-white shadow-sm">
+                  <div key={p.id} className="p-3 border border-border rounded-xl bg-secondary shadow-sm">
                     <div className="flex items-center gap-2 mb-2 text-primary font-bold text-sm">
                       <FileText className="w-4 h-4" /> Prescription
                     </div>
                     <p className="text-sm whitespace-pre-wrap">{p.content}</p>
                     {p.documentUrl && (
-                      <a href={p.documentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-2 text-primary text-xs font-medium hover:underline">
-                        <ExternalLink className="w-3 h-3" /> View Document
+                      <a href={p.documentUrl} download rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-2 text-primary text-xs font-medium hover:underline">
+                        <ExternalLink className="w-3 h-3" /> Download Document
                       </a>
                     )}
                     {p.notes && <p className="text-xs text-muted-foreground mt-1">{p.notes}</p>}

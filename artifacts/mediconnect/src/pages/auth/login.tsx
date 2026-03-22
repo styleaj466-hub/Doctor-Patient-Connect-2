@@ -49,7 +49,7 @@ export default function Login() {
       <div className="sm:mx-auto sm:w-full sm:max-w-md relative z-10">
         <Link href="/" className="flex items-center justify-center gap-2 mb-8 hover:opacity-80 transition-opacity">
           <HeartPulse className="w-10 h-10 text-primary" />
-          <span className="font-display font-bold text-3xl">MediConnect</span>
+          <span className="font-display font-bold text-3xl">PharmaSense</span>
         </Link>
         <h2 className="text-center text-3xl font-display font-bold tracking-tight text-foreground">
           Welcome back

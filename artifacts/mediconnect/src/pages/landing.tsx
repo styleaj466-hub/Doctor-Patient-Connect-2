@@ -10,7 +10,7 @@ export default function Landing() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
           <div className="flex items-center gap-2 text-primary">
             <HeartPulse className="w-8 h-8" />
-            <span className="font-display font-bold text-2xl tracking-tight">MediConnect</span>
+            <span className="font-display font-bold text-2xl tracking-tight">PharmaSense</span>
           </div>
           <div className="flex items-center gap-4">
             <Link href="/login" className="text-sm font-semibold text-foreground/80 hover:text-primary transition-colors hidden sm:block">
@@ -127,7 +127,7 @@ export default function Landing() {
       <footer className="bg-foreground text-white py-12 border-t border-white/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-white/60">
           <HeartPulse className="w-8 h-8 text-primary mx-auto mb-6" />
-          <p>© 2025 MediConnect. All rights reserved.</p>
+          <p>© 2025 PharmaSense. All rights reserved.</p>
         </div>
       </footer>
     </PageTransition>

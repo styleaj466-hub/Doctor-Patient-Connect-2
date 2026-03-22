@@ -89,7 +89,7 @@ export default function DoctorProfile() {
           <Card className="p-6 md:p-8">
             <h2 className="text-xl font-bold mb-4">About Doctor</h2>
             <p className="text-muted-foreground leading-relaxed">
-              {doctor.bio || "This doctor has not provided a detailed biography yet. They are a fully verified professional on the MediConnect platform."}
+              {doctor.bio || "This doctor has not provided a detailed biography yet. They are a fully verified professional on the PharmaSense platform."}
             </p>
           </Card>
         </div>

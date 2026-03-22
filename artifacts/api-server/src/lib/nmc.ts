@@ -1,9 +1,9 @@
 import { logger } from "./logger";
 
 const PROXY_URL = "https://nmc-verify-proxy-production.up.railway.app";
-const MAX_RETRIES = 3;
-const RETRY_DELAY_MS = 2000;
-const TIMEOUT_MS = 25000;
+const MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 1500;
+const TIMEOUT_MS = 10000;
 
 export interface NMCRecord {
   year: number;
@@ -31,7 +31,8 @@ async function fetchNMCDataOnce(registrationNumber: string): Promise<NMCFetchRes
     return { status: "unreachable" };
   }
 
-  const json = await response.json();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const json: any = await response.json();
 
   // Proxy itself failed to reach NMC server
   if (json?.error) {
@@ -43,7 +44,7 @@ async function fetchNMCDataOnce(registrationNumber: string): Promise<NMCFetchRes
     return { status: "not_found" };
   }
 
-  return { status: "found", raw: json };
+  return { status: "found", raw: json as { recordsFiltered: number; data: any[][] } };
 }
 
 async function fetchNMCData(registrationNumber: string): Promise<NMCFetchResult> {

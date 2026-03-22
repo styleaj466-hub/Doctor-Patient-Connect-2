@@ -1,19 +1,40 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRoute, useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
-import { 
-  useGetConsultation, 
-  useCreatePayment, 
-  useConfirmPayment, 
+import {
+  useGetConsultation,
+  useCreatePayment,
+  useConfirmPayment,
   useCompleteConsultation,
   useSendPrescription,
   useSendMedication,
-  useUpdateMedicationStatus
+  useUpdateMedicationStatus,
 } from "@workspace/api-client-react";
 import { PageTransition, Card, Button, Badge, Input } from "@/components/ui-elements";
-import { Video, Mic, MicOff, VideoOff, PhoneOff, CheckCircle2, Shield, Pill, FileText, Send, CreditCard } from "lucide-react";
+import {
+  Video, Mic, MicOff, VideoOff, PhoneOff, CheckCircle2, Shield,
+  Pill, FileText, Send, CreditCard, Clock, Loader2, AlertCircle,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
+
+const BASE_URL = import.meta.env.BASE_URL.replace(/\/$/, "");
+const STUN = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+
+async function sendSignal(consultationId: number, fromRole: string, toRole: string, signal: unknown) {
+  await fetch(`${BASE_URL}/api/webrtc/signal/${consultationId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ fromRole, toRole, signal }),
+  });
+}
+
+async function pollSignals(consultationId: number, role: string): Promise<{ fromRole: string; signal: unknown }[]> {
+  const res = await fetch(`${BASE_URL}/api/webrtc/signal/${consultationId}/${role}`, { credentials: "include" });
+  if (!res.ok) return [];
+  return res.json();
+}
 
 export default function ConsultationRoom() {
   const [, params] = useRoute("/:role/consultation/:id");
@@ -21,10 +42,12 @@ export default function ConsultationRoom() {
   const { role } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  
+
   const id = parseInt(params?.id || "0");
-  const { data: consultation, isLoading } = useGetConsultation(id, { query: { enabled: !!id, refetchInterval: 3000 } });
-  
+  const { data: consultation, isLoading } = useGetConsultation(id, {
+    query: { enabled: !!id, refetchInterval: 3000 },
+  });
+
   const payMutation = useCreatePayment();
   const confirmMutation = useConfirmPayment();
   const completeMutation = useCompleteConsultation();
@@ -32,37 +55,152 @@ export default function ConsultationRoom() {
   const medMutation = useSendMedication();
   const updateMedMutation = useUpdateMedicationStatus();
 
-  // Local UI State
-  const [inCall, setInCall] = useState(false);
-  const [micOn, setMicOn] = useState(true);
-  const [vidOn, setVideoOn] = useState(true);
+  const [activeTab, setActiveTab] = useState<"video" | "prescriptions" | "medications">("video");
   const [prescriptionText, setPrescriptionText] = useState("");
   const [medsText, setMedsText] = useState("");
-  const [activeTab, setActiveTab] = useState<'video' | 'prescriptions' | 'medications'>('video');
 
-  const handlePayment = async () => {
+  // WebRTC state
+  const [inCall, setInCall] = useState(false);
+  const [micOn, setMicOn] = useState(true);
+  const [vidOn, setVidOn] = useState(true);
+  const [callError, setCallError] = useState<string | null>(null);
+  const [remoteConnected, setRemoteConnected] = useState(false);
+
+  const localVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const iceCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
+  const isInitiatorRef = useRef(false); // doctor = initiator
+
+  const stopCall = useCallback(() => {
+    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    if (localStreamRef.current) localStreamRef.current.getTracks().forEach((t) => t.stop());
+    if (pcRef.current) pcRef.current.close();
+    pcRef.current = null;
+    localStreamRef.current = null;
+    setInCall(false);
+    setRemoteConnected(false);
+  }, []);
+
+  const handleEndCall = useCallback(() => {
+    stopCall();
+    if (role === "doctor") {
+      completeMutation.mutate({ id }, {
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] }),
+      });
+    } else {
+      setLocation("/patient/dashboard");
+    }
+  }, [role, id, stopCall, completeMutation, queryClient, setLocation]);
+
+  // Toggle mic/cam
+  const toggleMic = () => {
+    localStreamRef.current?.getAudioTracks().forEach((t) => { t.enabled = !micOn; });
+    setMicOn(!micOn);
+  };
+  const toggleVid = () => {
+    localStreamRef.current?.getVideoTracks().forEach((t) => { t.enabled = !vidOn; });
+    setVidOn(!vidOn);
+  };
+
+  const startWebRTC = useCallback(async () => {
+    setCallError(null);
+    isInitiatorRef.current = role === "doctor";
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    } catch {
+      setCallError("Camera/microphone access denied. Please allow permissions and try again.");
+      return;
+    }
+
+    localStreamRef.current = stream;
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = stream;
+    }
+
+    const pc = new RTCPeerConnection(STUN);
+    pcRef.current = pc;
+
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+    pc.ontrack = (evt) => {
+      if (remoteVideoRef.current && evt.streams[0]) {
+        remoteVideoRef.current.srcObject = evt.streams[0];
+        setRemoteConnected(true);
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected") setRemoteConnected(true);
+      if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+        setCallError("Connection lost. Please try again.");
+      }
+    };
+
+    pc.onicecandidate = async (evt) => {
+      if (evt.candidate) {
+        const toRole = role === "doctor" ? "patient" : "doctor";
+        await sendSignal(id, role!, toRole, { type: "candidate", candidate: evt.candidate });
+      }
+    };
+
+    // Start polling for signals
+    pollIntervalRef.current = setInterval(async () => {
+      const signals = await pollSignals(id, role!);
+      for (const sig of signals) {
+        const s = sig.signal as any;
+        if (s.type === "offer" && !isInitiatorRef.current) {
+          await pc.setRemoteDescription(new RTCSessionDescription(s.sdp));
+          // Drain any buffered candidates
+          for (const c of iceCandidatesRef.current) await pc.addIceCandidate(new RTCIceCandidate(c));
+          iceCandidatesRef.current = [];
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await sendSignal(id, role!, "doctor", { type: "answer", sdp: answer });
+        } else if (s.type === "answer" && isInitiatorRef.current) {
+          if (pc.signalingState === "have-local-offer") {
+            await pc.setRemoteDescription(new RTCSessionDescription(s.sdp));
+          }
+        } else if (s.type === "candidate") {
+          if (pc.remoteDescription) {
+            await pc.addIceCandidate(new RTCIceCandidate(s.candidate));
+          } else {
+            iceCandidatesRef.current.push(s.candidate);
+          }
+        }
+      }
+    }, 1500);
+
+    // Doctor creates offer
+    if (isInitiatorRef.current) {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await sendSignal(id, "doctor", "patient", { type: "offer", sdp: offer });
+    }
+
+    setInCall(true);
+  }, [id, role]);
+
+  // Cleanup on unmount
+  useEffect(() => () => stopCall(), [stopCall]);
+
+  // ── Payment ──────────────────────────────────────────────────────────────
+  const handlePayment = () => {
     payMutation.mutate({ id }, {
       onSuccess: () => {
-        // Immediate sandbox confirm
         confirmMutation.mutate({ id }, {
           onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] });
             toast({ title: "Payment Successful", description: "You can now join the call." });
-          }
+          },
         });
-      }
+      },
+      onError: () => toast({ variant: "destructive", title: "Payment failed" }),
     });
-  };
-
-  const handleEndCall = () => {
-    setInCall(false);
-    if (role === 'doctor') {
-      completeMutation.mutate({ id }, {
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] })
-      });
-    } else {
-      setLocation('/patient/dashboard');
-    }
   };
 
   const handleSendPrescription = (e: React.FormEvent) => {
@@ -72,112 +210,205 @@ export default function ConsultationRoom() {
         setPrescriptionText("");
         queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] });
         toast({ title: "Prescription Sent" });
-      }
+      },
     });
   };
 
   const handleSendMeds = (e: React.FormEvent) => {
     e.preventDefault();
-    const list = medsText.split(',').map(s => s.trim()).filter(Boolean);
+    const list = medsText.split(",").map((s) => s.trim()).filter(Boolean);
     medMutation.mutate({ id, data: { medications: list, pharmacyName: "MediConnect Rx" } }, {
       onSuccess: () => {
         setMedsText("");
         queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] });
         toast({ title: "Medication Ordered" });
-      }
+      },
     });
   };
 
-  if (isLoading || !consultation) return <div className="p-8 text-center flex justify-center"><div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div></div>;
-
-  // Render Waiting/Payment State for Patient
-  if (role === 'patient' && consultation.status === 'accepted' && consultation.paymentStatus !== 'paid') {
+  // ── Loading ───────────────────────────────────────────────────────────────
+  if (isLoading || !consultation) {
     return (
-      <PageTransition className="max-w-2xl mx-auto mt-12">
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // ── State: PENDING — waiting for doctor to accept ─────────────────────────
+  if (consultation.status === "pending") {
+    return (
+      <PageTransition className="max-w-xl mx-auto mt-16">
         <Card className="p-12 text-center shadow-xl">
-          <div className="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
-            <CheckCircle2 className="w-10 h-10" />
+          <div className="w-20 h-20 bg-primary/10 text-primary rounded-full flex items-center justify-center mx-auto mb-6 animate-pulse">
+            <Clock className="w-10 h-10" />
           </div>
-          <h2 className="text-3xl font-display font-bold mb-4">Request Accepted!</h2>
-          <p className="text-muted-foreground mb-8 text-lg">Dr. {consultation.doctor?.name} is ready to see you.</p>
-          
-          <div className="bg-secondary/50 p-6 rounded-2xl mb-8 text-left border border-border">
-            <h3 className="font-bold text-lg mb-4 flex items-center gap-2"><CreditCard className="w-5 h-5"/> Payment Required</h3>
-            <div className="flex justify-between items-center pb-4 border-b">
-              <span className="text-muted-foreground">Consultation Fee</span>
-              <span className="font-bold">${consultation.doctor?.consultationFee || 50}.00</span>
-            </div>
-            <div className="flex justify-between items-center pt-4">
-              <span className="font-bold">Total</span>
-              <span className="font-bold text-xl">${consultation.doctor?.consultationFee || 50}.00</span>
-            </div>
+          <h2 className="text-2xl font-display font-bold mb-3">Waiting for Doctor</h2>
+          <p className="text-muted-foreground mb-2">
+            Your request has been sent to <span className="font-semibold text-foreground">Dr. {consultation.doctor?.name}</span>.
+          </p>
+          <p className="text-sm text-muted-foreground">This page will update automatically when the doctor accepts.</p>
+          <div className="mt-8 flex justify-center gap-2">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />
+            ))}
           </div>
-
-          <Button size="lg" className="w-full text-lg h-14" onClick={handlePayment} isLoading={payMutation.isPending || confirmMutation.isPending}>
-            Pay Securely (Sandbox)
-          </Button>
         </Card>
       </PageTransition>
     );
   }
 
-  // Render Waiting for Patient Payment (Doctor Side)
-  if (role === 'doctor' && consultation.status === 'accepted' && consultation.paymentStatus !== 'paid') {
+  // ── State: ACCEPTED — patient needs to pay ────────────────────────────────
+  if (role === "patient" && consultation.status === "accepted" && consultation.paymentStatus !== "paid") {
+    const fee = consultation.doctor?.consultationFee ?? 500;
     return (
-      <PageTransition className="max-w-2xl mx-auto mt-12 text-center">
-        <Card className="p-12">
-          <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-6" />
-          <h2 className="text-2xl font-bold mb-2">Waiting for Patient Payment</h2>
-          <p className="text-muted-foreground">The room will open automatically once the patient completes payment.</p>
+      <PageTransition className="max-w-lg mx-auto mt-12">
+        <Card className="p-10 shadow-xl">
+          <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
+          <h2 className="text-2xl font-display font-bold text-center mb-1">Request Accepted!</h2>
+          <p className="text-muted-foreground text-center mb-8">Dr. {consultation.doctor?.name} is ready for your consultation.</p>
+
+          {/* Sandbox Payment Card */}
+          <div className="border border-border rounded-2xl overflow-hidden mb-6">
+            <div className="bg-primary/5 px-5 py-3 flex items-center gap-2 border-b border-border">
+              <CreditCard className="w-4 h-4 text-primary" />
+              <span className="font-bold text-sm">Sandbox Payment Gateway</span>
+              <Badge variant="outline" className="ml-auto text-xs">TEST MODE</Badge>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground">Card Number</label>
+                <div className="flex items-center gap-2 px-3 py-2.5 border border-border rounded-xl bg-muted/30 text-sm font-mono tracking-widest">
+                  4242 4242 4242 4242
+                  <span className="ml-auto text-muted-foreground text-xs font-sans">VISA</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground">Expiry</label>
+                  <div className="px-3 py-2.5 border border-border rounded-xl bg-muted/30 text-sm font-mono">12 / 28</div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground">CVV</label>
+                  <div className="px-3 py-2.5 border border-border rounded-xl bg-muted/30 text-sm font-mono">123</div>
+                </div>
+              </div>
+            </div>
+            <div className="px-5 py-4 border-t border-border bg-secondary/30 flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">Consultation Fee</span>
+              <span className="text-xl font-bold">₹{fee}</span>
+            </div>
+          </div>
+
+          <Button
+            size="lg"
+            className="w-full text-base h-13"
+            onClick={handlePayment}
+            isLoading={payMutation.isPending || confirmMutation.isPending}
+          >
+            <CreditCard className="w-4 h-4 mr-2" />
+            Pay ₹{fee} — Join Consultation
+          </Button>
+          <p className="text-center text-xs text-muted-foreground mt-3 flex items-center justify-center gap-1">
+            <Shield className="w-3 h-3" /> Sandbox mode — no real payment processed
+          </p>
         </Card>
       </PageTransition>
     );
   }
 
-  // Active Room UI
+  // ── State: ACCEPTED — doctor waiting for patient payment ──────────────────
+  if (role === "doctor" && consultation.status === "accepted" && consultation.paymentStatus !== "paid") {
+    return (
+      <PageTransition className="max-w-xl mx-auto mt-16 text-center">
+        <Card className="p-12">
+          <Loader2 className="w-14 h-14 text-primary animate-spin mx-auto mb-6" />
+          <h2 className="text-2xl font-bold mb-2">Waiting for Patient Payment</h2>
+          <p className="text-muted-foreground">The consultation room will open automatically once the patient pays.</p>
+        </Card>
+      </PageTransition>
+    );
+  }
+
+  // ── State: ACTIVE / COMPLETED ROOM ───────────────────────────────────────
   return (
     <PageTransition className="max-w-7xl mx-auto h-[calc(100vh-8rem)] flex flex-col md:flex-row gap-6">
-      
+
       {/* Video Area */}
-      <div className="flex-1 flex flex-col gap-4">
-        <div className="flex items-center justify-between bg-white px-6 py-4 rounded-2xl shadow-sm border border-border">
+      <div className="flex-1 flex flex-col gap-4 min-h-0">
+        <div className="flex items-center justify-between bg-white px-5 py-3 rounded-2xl shadow-sm border border-border shrink-0">
           <div className="flex items-center gap-3">
-            <Badge variant={consultation.status === 'completed' ? 'default' : 'success'} className="px-3 py-1">
-              <div className={`w-2 h-2 rounded-full mr-2 ${consultation.status === 'completed' ? 'bg-gray-400' : 'bg-green-500 animate-pulse'}`}></div>
-              {consultation.status === 'completed' ? 'Completed' : 'Live Consultation'}
+            <Badge
+              variant={consultation.status === "completed" ? "default" : "success"}
+              className="px-3 py-1"
+            >
+              <div className={`w-2 h-2 rounded-full mr-2 ${consultation.status === "completed" ? "bg-gray-400" : "bg-green-500 animate-pulse"}`} />
+              {consultation.status === "completed" ? "Completed" : "Live Consultation"}
             </Badge>
             <span className="font-bold text-foreground">
-              {role === 'doctor' ? `Patient: ${consultation.patient?.name}` : `Dr. ${consultation.doctor?.name}`}
+              {role === "doctor" ? `Patient: ${consultation.patient?.name}` : `Dr. ${consultation.doctor?.name}`}
             </span>
           </div>
+          {inCall && remoteConnected && (
+            <span className="text-xs text-green-600 font-medium flex items-center gap-1">
+              <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse inline-block" /> Connected
+            </span>
+          )}
         </div>
 
-        <Card className="flex-1 bg-gray-900 border-0 overflow-hidden relative shadow-2xl flex flex-col">
+        <Card className="flex-1 bg-gray-900 border-0 overflow-hidden relative shadow-2xl flex flex-col min-h-0">
           {inCall ? (
             <div className="flex-1 relative">
-              {/* Mock Remote Video */}
-              <div className="absolute inset-0 flex items-center justify-center bg-gray-800">
-                <img src="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=1200&q=80" alt="Remote" className="w-full h-full object-cover opacity-60" />
-                <span className="absolute bottom-4 left-4 bg-black/50 text-white px-3 py-1 rounded-lg text-sm backdrop-blur-md">
-                  {role === 'doctor' ? consultation.patient?.name : `Dr. ${consultation.doctor?.name}`}
-                </span>
-              </div>
-              
-              {/* Mock Local Video */}
-              <div className="absolute top-4 right-4 w-48 aspect-[3/4] bg-gray-700 rounded-xl overflow-hidden shadow-2xl border-2 border-white/20">
-                <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80" alt="Local" className="w-full h-full object-cover" />
-                {!vidOn && <div className="absolute inset-0 bg-black/80 flex items-center justify-center"><VideoOff className="text-white w-8 h-8" /></div>}
+              {/* Remote video */}
+              <video
+                ref={remoteVideoRef}
+                autoPlay
+                playsInline
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              {!remoteConnected && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-800 text-white gap-3">
+                  <Loader2 className="w-10 h-10 animate-spin opacity-60" />
+                  <p className="text-sm opacity-60">Connecting to the other side…</p>
+                </div>
+              )}
+              {remoteConnected && (
+                <div className="absolute bottom-20 left-4 bg-black/50 text-white px-3 py-1 rounded-lg text-sm backdrop-blur-md">
+                  {role === "doctor" ? consultation.patient?.name : `Dr. ${consultation.doctor?.name}`}
+                </div>
+              )}
+
+              {/* Local video (picture-in-picture) */}
+              <div className="absolute top-4 right-4 w-44 aspect-[3/4] rounded-xl overflow-hidden shadow-2xl border-2 border-white/20 bg-gray-700">
+                <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                {!vidOn && (
+                  <div className="absolute inset-0 bg-black/80 flex items-center justify-center">
+                    <VideoOff className="text-white w-7 h-7" />
+                  </div>
+                )}
+                <div className="absolute bottom-2 left-2 text-white text-xs bg-black/40 px-2 py-0.5 rounded-md">You</div>
               </div>
 
               {/* Controls */}
-              <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-black/60 backdrop-blur-xl p-3 rounded-full border border-white/10">
-                <button onClick={() => setMicOn(!micOn)} className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${micOn ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-red-500 text-white'}`}>
+              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3 bg-black/60 backdrop-blur-xl p-3 rounded-full border border-white/10">
+                <button
+                  onClick={toggleMic}
+                  className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${micOn ? "bg-white/20 hover:bg-white/30 text-white" : "bg-red-500 text-white"}`}
+                >
                   {micOn ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
                 </button>
-                <button onClick={() => setVideoOn(!vidOn)} className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${vidOn ? 'bg-white/20 hover:bg-white/30 text-white' : 'bg-red-500 text-white'}`}>
+                <button
+                  onClick={toggleVid}
+                  className={`w-12 h-12 rounded-full flex items-center justify-center transition-colors ${vidOn ? "bg-white/20 hover:bg-white/30 text-white" : "bg-red-500 text-white"}`}
+                >
                   {vidOn ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
                 </button>
-                <button onClick={handleEndCall} className="w-16 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center transition-colors shadow-lg shadow-red-500/20">
+                <button
+                  onClick={handleEndCall}
+                  className="w-16 h-12 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center transition-colors shadow-lg shadow-red-500/20"
+                >
                   <PhoneOff className="w-6 h-6" />
                 </button>
               </div>
@@ -187,31 +418,53 @@ export default function ConsultationRoom() {
               <div className="w-24 h-24 bg-white/10 rounded-full flex items-center justify-center mb-6">
                 <Video className="w-10 h-10 text-white" />
               </div>
-              <h3 className="text-2xl font-bold text-white mb-2">Ready to join?</h3>
-              <p className="text-gray-400 mb-8 max-w-md">Ensure your camera and microphone are working properly before joining the secure room.</p>
-              {consultation.status !== 'completed' ? (
-                <Button size="lg" className="px-12 bg-green-500 hover:bg-green-600 border-0 text-white" onClick={() => setInCall(true)}>
-                  Join Call
-                </Button>
-              ) : (
-                <div className="text-gray-400 font-medium">Consultation Ended</div>
+              <h3 className="text-2xl font-bold text-white mb-2">
+                {consultation.status === "completed" ? "Consultation Ended" : "Ready to join?"}
+              </h3>
+              {consultation.status !== "completed" && (
+                <>
+                  <p className="text-gray-400 mb-2 max-w-md">
+                    Your browser will ask for camera and microphone access. Please allow them to join.
+                  </p>
+                  {callError && (
+                    <div className="flex items-center gap-2 text-red-400 text-sm mb-4 bg-red-950/30 px-4 py-2 rounded-xl">
+                      <AlertCircle className="w-4 h-4 shrink-0" /> {callError}
+                    </div>
+                  )}
+                  <Button
+                    size="lg"
+                    className="px-12 bg-green-500 hover:bg-green-600 border-0 text-white mt-4"
+                    onClick={startWebRTC}
+                  >
+                    <Video className="w-4 h-4 mr-2" /> Join Call
+                  </Button>
+                  <p className="text-gray-500 text-xs mt-3">
+                    {role === "doctor" ? "You will initiate the connection once you join." : "Wait for the doctor to join first or join to be ready."}
+                  </p>
+                </>
               )}
             </div>
           )}
         </Card>
       </div>
 
-      {/* Tools / Clinical Panel */}
-      <div className="w-full md:w-96 flex flex-col bg-white rounded-2xl shadow-sm border border-border overflow-hidden h-[500px] md:h-auto">
-        <div className="flex border-b border-border bg-secondary/30">
-          <button className={`flex-1 py-4 text-sm font-bold border-b-2 transition-colors ${activeTab === 'video' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`} onClick={() => setActiveTab('video')}>Info</button>
-          <button className={`flex-1 py-4 text-sm font-bold border-b-2 transition-colors ${activeTab === 'prescriptions' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`} onClick={() => setActiveTab('prescriptions')}>Rx</button>
-          <button className={`flex-1 py-4 text-sm font-bold border-b-2 transition-colors ${activeTab === 'medications' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`} onClick={() => setActiveTab('medications')}>Meds</button>
+      {/* Clinical Panel */}
+      <div className="w-full md:w-96 flex flex-col bg-white rounded-2xl shadow-sm border border-border overflow-hidden h-[480px] md:h-auto shrink-0">
+        <div className="flex border-b border-border bg-secondary/30 shrink-0">
+          {(["video", "prescriptions", "medications"] as const).map((tab) => (
+            <button
+              key={tab}
+              className={`flex-1 py-4 text-sm font-bold border-b-2 transition-colors capitalize ${activeTab === tab ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+              onClick={() => setActiveTab(tab)}
+            >
+              {tab === "video" ? "Info" : tab === "prescriptions" ? "Rx" : "Meds"}
+            </button>
+          ))}
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 bg-background">
-          {activeTab === 'video' && (
-            <div className="space-y-6">
+          {activeTab === "video" && (
+            <div className="space-y-5">
               <div>
                 <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-2">Chief Complaint</h4>
                 <div className="p-3 bg-secondary rounded-xl text-sm">{consultation.symptoms}</div>
@@ -222,16 +475,16 @@ export default function ConsultationRoom() {
                   <div className="p-3 bg-secondary/50 border border-border rounded-xl text-sm">{consultation.notes}</div>
                 </div>
               )}
-              <div className="flex items-center gap-2 text-sm text-green-600 font-medium p-3 bg-green-50 rounded-xl">
-                <Shield className="w-4 h-4" /> End-to-end encrypted room
+              <div className="flex items-center gap-2 text-sm text-green-600 font-medium p-3 bg-green-50 rounded-xl border border-green-100">
+                <Shield className="w-4 h-4" /> WebRTC end-to-end encrypted
               </div>
             </div>
           )}
 
-          {activeTab === 'prescriptions' && (
+          {activeTab === "prescriptions" && (
             <div className="space-y-4 h-full flex flex-col">
-              <div className="flex-1 overflow-y-auto space-y-3 pr-2">
-                {consultation.prescriptions?.map(p => (
+              <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+                {consultation.prescriptions?.map((p) => (
                   <div key={p.id} className="p-3 border border-border rounded-xl bg-white shadow-sm">
                     <div className="flex items-center gap-2 mb-2 text-primary font-bold text-sm">
                       <FileText className="w-4 h-4" /> Prescription
@@ -243,10 +496,9 @@ export default function ConsultationRoom() {
                   <div className="text-center text-muted-foreground text-sm mt-8">No prescriptions yet.</div>
                 )}
               </div>
-              
-              {role === 'doctor' && consultation.status !== 'completed' && (
-                <form onSubmit={handleSendPrescription} className="mt-auto pt-4 border-t border-border">
-                  <textarea 
+              {role === "doctor" && consultation.status !== "completed" && (
+                <form onSubmit={handleSendPrescription} className="mt-auto pt-4 border-t border-border shrink-0">
+                  <textarea
                     value={prescriptionText}
                     onChange={(e) => setPrescriptionText(e.target.value)}
                     placeholder="Write prescription..."
@@ -261,10 +513,10 @@ export default function ConsultationRoom() {
             </div>
           )}
 
-          {activeTab === 'medications' && (
+          {activeTab === "medications" && (
             <div className="space-y-4 h-full flex flex-col">
-              <div className="flex-1 overflow-y-auto space-y-3 pr-2">
-                {consultation.medications?.map(m => (
+              <div className="flex-1 overflow-y-auto space-y-3 pr-1">
+                {consultation.medications?.map((m) => (
                   <div key={m.id} className="p-3 border border-border rounded-xl bg-white shadow-sm">
                     <div className="flex justify-between items-center mb-2">
                       <div className="flex items-center gap-2 text-accent font-bold text-sm">
@@ -273,15 +525,17 @@ export default function ConsultationRoom() {
                       <Badge variant="outline" className="capitalize text-xs">{m.deliveryStatus}</Badge>
                     </div>
                     <div className="text-sm font-medium">{m.medications.join(", ")}</div>
-                    
-                    {role === 'doctor' && m.deliveryStatus !== 'delivered' && (
-                      <div className="mt-3 pt-3 border-t flex gap-2">
-                        <select 
-                          className="text-xs border rounded px-2 flex-1"
+                    {role === "doctor" && m.deliveryStatus !== "delivered" && (
+                      <div className="mt-3 pt-3 border-t">
+                        <select
+                          className="text-xs border rounded-lg px-2 py-1.5 w-full"
                           value={m.deliveryStatus}
-                          onChange={(e) => updateMedMutation.mutate({ id, medId: m.id, data: { deliveryStatus: e.target.value as any } }, {
-                            onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] })
-                          })}
+                          onChange={(e) =>
+                            updateMedMutation.mutate(
+                              { id, medId: m.id, data: { deliveryStatus: e.target.value as any } },
+                              { onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] }) }
+                            )
+                          }
                         >
                           <option value="pending">Pending</option>
                           <option value="processing">Processing</option>
@@ -296,16 +550,20 @@ export default function ConsultationRoom() {
                   <div className="text-center text-muted-foreground text-sm mt-8">No medications ordered.</div>
                 )}
               </div>
-              
-              {role === 'doctor' && consultation.status !== 'completed' && (
-                <form onSubmit={handleSendMeds} className="mt-auto pt-4 border-t border-border">
-                  <Input 
-                    placeholder="Meds (comma separated)" 
+              {role === "doctor" && consultation.status !== "completed" && (
+                <form onSubmit={handleSendMeds} className="mt-auto pt-4 border-t border-border shrink-0">
+                  <Input
+                    placeholder="Meds (comma separated)"
                     value={medsText}
                     onChange={(e) => setMedsText(e.target.value)}
                     className="mb-2 h-10 text-sm"
                   />
-                  <Button type="submit" className="w-full h-10 bg-accent hover:bg-accent/90 border-0 text-white" disabled={!medsText.trim()} isLoading={medMutation.isPending}>
+                  <Button
+                    type="submit"
+                    className="w-full h-10 bg-accent hover:bg-accent/90 border-0 text-white"
+                    disabled={!medsText.trim()}
+                    isLoading={medMutation.isPending}
+                  >
                     <Send className="w-4 h-4 mr-2" /> Order Meds
                   </Button>
                 </form>

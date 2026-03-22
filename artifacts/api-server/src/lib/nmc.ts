@@ -1,9 +1,12 @@
 import { logger } from "./logger";
 
 const PROXY_URL = "https://nmc-verify-proxy-production.up.railway.app";
-const MAX_RETRIES = 2;
-const RETRY_DELAY_MS = 1500;
-const TIMEOUT_MS = 10000;
+
+// Two profiles:
+//  • QUICK  – live lookup while the doctor is typing on the form
+//  • THOROUGH – final verification during registration / re-verify
+const QUICK = { maxRetries: 4, timeoutMs: 12_000, retryDelayMs: 800 };
+const THOROUGH = { maxRetries: 6, timeoutMs: 15_000, retryDelayMs: 1_000 };
 
 export interface NMCRecord {
   year: number;
@@ -22,9 +25,12 @@ async function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function fetchNMCDataOnce(registrationNumber: string): Promise<NMCFetchResult> {
+async function fetchNMCDataOnce(
+  registrationNumber: string,
+  timeoutMs: number,
+): Promise<NMCFetchResult> {
   const url = `${PROXY_URL}/api/nmc-verify?regNo=${encodeURIComponent(registrationNumber)}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
 
   if (!response.ok) {
     logger.warn({ status: response.status }, "NMC proxy returned non-200");
@@ -47,19 +53,23 @@ async function fetchNMCDataOnce(registrationNumber: string): Promise<NMCFetchRes
   return { status: "found", raw: json as { recordsFiltered: number; data: any[][] } };
 }
 
-async function fetchNMCData(registrationNumber: string): Promise<NMCFetchResult> {
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+async function fetchNMCData(
+  registrationNumber: string,
+  cfg: { maxRetries: number; timeoutMs: number; retryDelayMs: number },
+): Promise<NMCFetchResult> {
+  for (let attempt = 1; attempt <= cfg.maxRetries; attempt++) {
     try {
-      const result = await fetchNMCDataOnce(registrationNumber);
+      logger.info({ attempt, registrationNumber, maxRetries: cfg.maxRetries }, "NMC fetch attempt");
+      const result = await fetchNMCDataOnce(registrationNumber, cfg.timeoutMs);
       if (result.status !== "unreachable") return result;
 
-      if (attempt < MAX_RETRIES) {
+      if (attempt < cfg.maxRetries) {
         logger.info({ attempt, registrationNumber }, "NMC unreachable — retrying");
-        await sleep(RETRY_DELAY_MS);
+        await sleep(cfg.retryDelayMs);
       }
     } catch (err) {
       logger.error({ err, attempt }, "NMC proxy fetch failed");
-      if (attempt < MAX_RETRIES) await sleep(RETRY_DELAY_MS);
+      if (attempt < cfg.maxRetries) await sleep(cfg.retryDelayMs);
     }
   }
 
@@ -67,27 +77,29 @@ async function fetchNMCData(registrationNumber: string): Promise<NMCFetchResult>
   return { status: "unreachable" };
 }
 
+function parseRow(row: any[], fallbackRegNo: string): NMCRecord {
+  return {
+    year: parseInt(row[1]?.toString() || "0"),
+    registrationNumber: row[2]?.toString() || fallbackRegNo,
+    stateCouncil: row[3]?.toString() || "",
+    name: row[4]?.toString() || "",
+    fatherName: row[5]?.toString() || "",
+  };
+}
+
+/** Quick lookup — used for the live form widget while typing (4 retries × 12 s). */
 export async function lookupNMC(
-  registrationNumber: string
+  registrationNumber: string,
 ): Promise<{ record: NMCRecord | null; unreachable: boolean }> {
-  const result = await fetchNMCData(registrationNumber);
+  const result = await fetchNMCData(registrationNumber, QUICK);
 
   if (result.status === "unreachable") return { record: null, unreachable: true };
   if (result.status === "not_found") return { record: null, unreachable: false };
 
-  const row = result.raw.data[0];
-  return {
-    unreachable: false,
-    record: {
-      year: parseInt(row[1]?.toString() || "0"),
-      registrationNumber: row[2]?.toString() || registrationNumber,
-      stateCouncil: row[3]?.toString() || "",
-      name: row[4]?.toString() || "",
-      fatherName: row[5]?.toString() || "",
-    },
-  };
+  return { unreachable: false, record: parseRow(result.raw.data[0], registrationNumber) };
 }
 
+/** Thorough verification — used during registration / re-verify (6 retries × 15 s). */
 export async function verifyWithNMC(
   registrationNumber: string,
   year: string,
@@ -95,9 +107,12 @@ export async function verifyWithNMC(
   fatherName: string,
 ): Promise<{ verified: boolean; unreachable: boolean; record?: NMCRecord }> {
   try {
-    const { record, unreachable } = await lookupNMC(registrationNumber);
-    if (unreachable) return { verified: false, unreachable: true };
-    if (!record) return { verified: false, unreachable: false };
+    const result = await fetchNMCData(registrationNumber, THOROUGH);
+
+    if (result.status === "unreachable") return { verified: false, unreachable: true };
+    if (result.status === "not_found") return { verified: false, unreachable: false };
+
+    const record = parseRow(result.raw.data[0], registrationNumber);
 
     const yearMatch = record.year.toString() === year.toString();
     const stateCouncilMatch =

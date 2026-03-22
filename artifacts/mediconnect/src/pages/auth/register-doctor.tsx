@@ -267,6 +267,15 @@ export default function RegisterDoctor() {
                 "Register & Verify with NMC"
               )}
             </Button>
+
+            {registerMutation.isPending && (
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-primary/10 border border-primary/20 text-primary text-sm">
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>
+                  Verifying your registration with the National Medical Commission — this can take up to 60 seconds on the government server. Please keep this page open.
+                </span>
+              </div>
+            )}
           </form>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">

@@ -33,7 +33,7 @@ router.get("/nmc-lookup", async (req, res) => {
 router.post("/register/patient", async (req, res) => {
   try {
     const { name, email, password, phone, dateOfBirth, gender, language, region } = req.body;
-    
+
     if (!name || !email || !password) {
       res.status(400).json({ error: "Bad request", message: "Name, email, and password are required" });
       return;
@@ -46,28 +46,34 @@ router.post("/register/patient", async (req, res) => {
     }
 
     const passwordHash = hashPassword(password);
-    const [user] = await db.insert(usersTable).values({
-      name,
-      email,
-      passwordHash,
-      role: "patient",
-    }).returning();
-
-    await db.insert(patientsTable).values({
-      userId: user.id,
-      phone,
-      dateOfBirth,
-      gender,
-      language,
-      region,
-    });
-
     const token = generateToken();
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await db.insert(sessionsTable).values({
-      userId: user.id,
-      token,
-      expiresAt,
+
+    // Wrap in a transaction so a partial failure doesn't leave orphan rows
+    const { user } = await db.transaction(async (tx) => {
+      const [user] = await tx.insert(usersTable).values({
+        name,
+        email,
+        passwordHash,
+        role: "patient",
+      }).returning();
+
+      await tx.insert(patientsTable).values({
+        userId: user.id,
+        phone: phone || null,
+        dateOfBirth: dateOfBirth || null,
+        gender: gender || null,
+        language: language || null,
+        region: region || null,
+      });
+
+      await tx.insert(sessionsTable).values({
+        userId: user.id,
+        token,
+        expiresAt,
+      });
+
+      return { user };
     });
 
     res.cookie("session_token", token, {
@@ -84,9 +90,14 @@ router.post("/register/patient", async (req, res) => {
       email: user.email,
       token,
     });
-  } catch (err) {
+  } catch (err: any) {
     req.log.error({ err }, "Patient register error");
-    res.status(500).json({ error: "Internal server error" });
+    // Surface DB constraint errors more clearly
+    if (err?.code === "23505") {
+      res.status(409).json({ error: "Conflict", message: "An account with this email already exists" });
+    } else {
+      res.status(500).json({ error: "Internal server error", message: "Registration failed. Please try again." });
+    }
   }
 });
 
@@ -105,27 +116,33 @@ router.post("/register/doctor", async (req, res) => {
       return;
     }
 
+    // Run NMC verification BEFORE DB transaction (it's slow — no point holding a TX open)
     const nmcResult = await verifyWithNMC(registrationNumber, year, stateCouncil, fatherName);
 
     const passwordHash = hashPassword(password);
-    const [user] = await db.insert(usersTable).values({
-      name,
-      email,
-      passwordHash,
-      role: "doctor",
-    }).returning();
-
     const verificationStatus = nmcResult.verified ? "nmc_verified" : "pending";
 
-    await db.insert(doctorsTable).values({
-      userId: user.id,
-      registrationNumber,
-      fatherName,
-      year,
-      stateCouncil,
-      phone,
-      nmcVerified: nmcResult.verified,
-      verificationStatus: verificationStatus as any,
+    // Atomic insert — if doctor row fails, the user row is rolled back too
+    const { user } = await db.transaction(async (tx) => {
+      const [user] = await tx.insert(usersTable).values({
+        name,
+        email,
+        passwordHash,
+        role: "doctor",
+      }).returning();
+
+      await tx.insert(doctorsTable).values({
+        userId: user.id,
+        registrationNumber,
+        fatherName,
+        year,
+        stateCouncil,
+        phone: phone || null,
+        nmcVerified: nmcResult.verified,
+        verificationStatus: verificationStatus as any,
+      });
+
+      return { user };
     });
 
     res.status(201).json({
@@ -139,9 +156,13 @@ router.post("/register/doctor", async (req, res) => {
           ? "The NMC server was temporarily unreachable during your registration. Your application is pending — you can retry NMC verification from your dashboard once the server is back online."
           : "We could not automatically verify your registration with NMC. Your application has been submitted for manual review. You will be notified via email once approved.",
     });
-  } catch (err) {
+  } catch (err: any) {
     req.log.error({ err }, "Doctor register error");
-    res.status(500).json({ error: "Internal server error" });
+    if (err?.code === "23505") {
+      res.status(409).json({ error: "Conflict", message: "An account with this email or registration number already exists" });
+    } else {
+      res.status(500).json({ error: "Internal server error", message: "Registration failed. Please try again." });
+    }
   }
 });
 

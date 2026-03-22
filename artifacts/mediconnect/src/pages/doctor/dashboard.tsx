@@ -1,7 +1,7 @@
 import { useAuth } from "@/lib/auth";
 import { useGetDoctorNotifications, useUpdateAvailability, useRespondToConsultation } from "@workspace/api-client-react";
 import { PageTransition, Card, Button, Badge } from "@/components/ui-elements";
-import { Bell, Activity, CheckCircle2, XCircle, Power, Video } from "lucide-react";
+import { Bell, Activity, CheckCircle2, XCircle, Power, Video, Users, ClipboardList } from "lucide-react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -42,7 +42,7 @@ export default function DoctorDashboard() {
           <Activity className="w-5 h-5 shrink-0 mt-0.5" />
           <div>
             <h4 className="font-bold">Verification Pending</h4>
-            <p className="text-sm mt-1">Your NMC registration is currently being verified. You cannot accept consultations until approved by an admin.</p>
+            <p className="text-sm mt-1">Your NMC registration is being verified. You cannot accept consultations until approved by an admin.</p>
           </div>
         </div>
       )}
@@ -77,7 +77,42 @@ export default function DoctorDashboard() {
         </div>
       </Card>
 
-      {/* Requests */}
+      {/* Quick Actions */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <button className="text-left" onClick={() => setLocation('/doctor/patients')}>
+          <Card hover className="p-5 flex items-center gap-4 cursor-pointer group">
+            <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center group-hover:scale-110 transition-transform">
+              <Users className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="font-bold">Patient Records</div>
+              <div className="text-xs text-muted-foreground">View all your patients</div>
+            </div>
+          </Card>
+        </button>
+        <button className="text-left" onClick={() => setLocation('/doctor/profile')}>
+          <Card hover className="p-5 flex items-center gap-4 cursor-pointer group">
+            <div className="w-12 h-12 rounded-2xl bg-accent/10 text-accent flex items-center justify-center group-hover:scale-110 transition-transform">
+              <ClipboardList className="w-6 h-6" />
+            </div>
+            <div>
+              <div className="font-bold">My Profile</div>
+              <div className="text-xs text-muted-foreground">Update specialty & info</div>
+            </div>
+          </Card>
+        </button>
+        <Card className="p-5 flex items-center gap-4 col-span-2 md:col-span-1">
+          <div className="w-12 h-12 rounded-2xl bg-green-100 text-green-600 flex items-center justify-center">
+            <Activity className="w-6 h-6" />
+          </div>
+          <div>
+            <div className="font-bold">{pendingRequests.length} Pending</div>
+            <div className="text-xs text-muted-foreground">Incoming consultation requests</div>
+          </div>
+        </Card>
+      </div>
+
+      {/* Incoming Requests */}
       <h2 className="text-2xl font-bold flex items-center gap-2 mt-8">
         <Bell className="w-6 h-6 text-primary" />
         Incoming Requests

@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/auth";
 import { useGetDoctorById, useUpdateDoctorProfile } from "@workspace/api-client-react";
 import { PageTransition, Card, Button, Input } from "@/components/ui-elements";
 import { useToast } from "@/hooks/use-toast";
+import { SPECIALTIES } from "@/lib/specialties";
 
 export default function EditDoctorProfile() {
   const { user } = useAuth();
@@ -74,12 +75,10 @@ export default function EditDoctorProfile() {
             <div className="space-y-2">
               <label className="text-sm font-medium">Specialty</label>
               <select {...form.register("specialty")} className="w-full h-12 rounded-xl border border-border px-4 focus:ring-2 focus:ring-primary outline-none">
-                <option value="">Select...</option>
-                <option value="General Physician">General Physician</option>
-                <option value="Cardiologist">Cardiologist</option>
-                <option value="Dermatologist">Dermatologist</option>
-                <option value="Pediatrician">Pediatrician</option>
-                <option value="Psychiatrist">Psychiatrist</option>
+                <option value="">Select specialty…</option>
+                {SPECIALTIES.map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
               </select>
             </div>
             <Input label="Sub-Specialty" placeholder="e.g. Heart Rhythm" {...form.register("subSpecialty")} />

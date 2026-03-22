@@ -1,6 +1,6 @@
 import { useGetPatientRecords } from "@workspace/api-client-react";
 import { PageTransition, Card, Badge } from "@/components/ui-elements";
-import { FileText, Calendar, Pill, Search } from "lucide-react";
+import { FileText, Calendar, Pill, Search, ExternalLink, Package } from "lucide-react";
 import { format } from "date-fns";
 
 export default function PatientRecords() {
@@ -60,6 +60,11 @@ export default function PatientRecords() {
                           <li key={p.id} className="text-sm bg-white p-3 rounded-lg border shadow-sm">
                             <div className="font-medium mb-1">{p.content}</div>
                             {p.notes && <div className="text-xs text-muted-foreground">{p.notes}</div>}
+                            {p.documentUrl && (
+                              <a href={p.documentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-2 text-primary text-xs hover:underline font-medium">
+                                <ExternalLink className="w-3 h-3" /> View Document
+                              </a>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -85,6 +90,12 @@ export default function PatientRecords() {
                             </div>
                             <div className="text-foreground">{m.medications.join(", ")}</div>
                             {m.instructions && <div className="text-xs text-muted-foreground mt-1">{m.instructions}</div>}
+                            {(m as any).deliveryNote && (
+                              <div className="flex items-start gap-1.5 mt-2 text-xs bg-secondary p-2 rounded-lg">
+                                <Package className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground" />
+                                <span className="text-muted-foreground">{(m as any).deliveryNote}</span>
+                              </div>
+                            )}
                           </li>
                         ))}
                       </ul>

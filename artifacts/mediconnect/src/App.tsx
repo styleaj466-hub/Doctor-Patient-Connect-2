@@ -19,6 +19,7 @@ import PatientRecords from "@/pages/patient/records";
 
 import DoctorDashboard from "@/pages/doctor/dashboard";
 import EditDoctorProfile from "@/pages/doctor/profile";
+import DoctorPatients from "@/pages/doctor/patients";
 
 import ConsultationRoom from "@/pages/shared/consultation-room";
 
@@ -72,6 +73,11 @@ function Router() {
       <Route path="/doctor/profile">
         <ProtectedRoute allowedRoles={['doctor']}>
           <AppLayout><EditDoctorProfile /></AppLayout>
+        </ProtectedRoute>
+      </Route>
+      <Route path="/doctor/patients">
+        <ProtectedRoute allowedRoles={['doctor']}>
+          <AppLayout><DoctorPatients /></AppLayout>
         </ProtectedRoute>
       </Route>
       <Route path="/doctor/consultation/:id">

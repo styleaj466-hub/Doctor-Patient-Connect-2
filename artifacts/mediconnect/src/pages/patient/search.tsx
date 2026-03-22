@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useSearchDoctors } from "@workspace/api-client-react";
 import { PageTransition, Card, Button, Badge } from "@/components/ui-elements";
 import { Search, Filter, Star, MapPin, Languages, CheckCircle2, Clock } from "lucide-react";
+import { SPECIALTIES } from "@/lib/specialties";
 
 export default function PatientDoctorsSearch() {
   const [, setLocation] = useLocation();
@@ -62,9 +63,9 @@ export default function PatientDoctorsSearch() {
                 className="w-full px-3 py-2 rounded-xl border border-border bg-background text-sm focus:ring-2 focus:ring-primary outline-none"
               >
                 <option value="">All Specialties</option>
-                <option value="General Physician">General Physician</option>
-                <option value="Cardiologist">Cardiologist</option>
-                <option value="Dermatologist">Dermatologist</option>
+                {SPECIALTIES.map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
               </select>
             </div>
 

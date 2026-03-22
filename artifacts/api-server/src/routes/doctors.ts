@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, doctorsTable, usersTable, consultationsTable, patientsTable } from "@workspace/db";
-import { eq, ilike, and, or, sql, inArray } from "drizzle-orm";
+import { db, doctorsTable, usersTable, consultationsTable, patientsTable, prescriptionsTable, medicationOrdersTable } from "@workspace/db";
+import { eq, ilike, and, or, sql, inArray, desc } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 
 const router = Router();
@@ -252,6 +252,83 @@ router.get("/:id", async (req, res) => {
     res.json(doctors[0]);
   } catch (err) {
     req.log.error({ err }, "Get doctor error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// Get doctor's own consultation history (all patients they've treated)
+router.get("/consultations", requireRole("doctor"), async (req, res) => {
+  try {
+    const doctors = await db.select().from(doctorsTable).where(eq(doctorsTable.userId, req.user!.userId)).limit(1);
+    if (doctors.length === 0) {
+      res.status(404).json({ error: "Doctor not found" });
+      return;
+    }
+
+    const consultations = await db
+      .select({
+        id: consultationsTable.id,
+        patientId: consultationsTable.patientId,
+        patientName: usersTable.name,
+        symptoms: consultationsTable.symptoms,
+        notes: consultationsTable.notes,
+        status: consultationsTable.status,
+        paymentStatus: consultationsTable.paymentStatus,
+        createdAt: consultationsTable.createdAt,
+        completedAt: consultationsTable.completedAt,
+      })
+      .from(consultationsTable)
+      .innerJoin(patientsTable, eq(consultationsTable.patientId, patientsTable.id))
+      .innerJoin(usersTable, eq(patientsTable.userId, usersTable.id))
+      .where(eq(consultationsTable.doctorId, doctors[0].id))
+      .orderBy(desc(consultationsTable.createdAt));
+
+    // Enrich with prescriptions and medications
+    const enriched = await Promise.all(consultations.map(async (c) => {
+      const prescs = await db.select().from(prescriptionsTable).where(eq(prescriptionsTable.consultationId, c.id));
+      const meds = await db.select().from(medicationOrdersTable).where(eq(medicationOrdersTable.consultationId, c.id));
+
+      // Get patient details
+      const [patient] = await db
+        .select({
+          bloodGroup: patientsTable.bloodGroup,
+          allergies: patientsTable.allergies,
+          medicalHistory: patientsTable.medicalHistory,
+          phone: patientsTable.phone,
+          language: patientsTable.language,
+          region: patientsTable.region,
+        })
+        .from(patientsTable)
+        .where(eq(patientsTable.id, c.patientId));
+
+      return {
+        ...c,
+        createdAt: c.createdAt?.toISOString(),
+        completedAt: c.completedAt?.toISOString(),
+        patientDetails: patient,
+        prescriptions: prescs.map(p => ({
+          id: p.id,
+          content: p.content,
+          documentUrl: p.documentUrl,
+          notes: p.notes,
+          createdAt: p.createdAt?.toISOString(),
+        })),
+        medications: meds.map(m => ({
+          id: m.id,
+          medications: m.medications,
+          instructions: m.instructions,
+          pharmacyName: m.pharmacyName,
+          deliveryStatus: m.deliveryStatus,
+          deliveryNote: (m as any).deliveryNote,
+          createdAt: m.createdAt?.toISOString(),
+          updatedAt: m.updatedAt?.toISOString(),
+        })),
+      };
+    }));
+
+    res.json(enriched);
+  } catch (err) {
+    req.log.error({ err }, "Get doctor consultations error");
     res.status(500).json({ error: "Internal server error" });
   }
 });

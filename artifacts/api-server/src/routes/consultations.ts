@@ -6,6 +6,18 @@ import { randomBytes } from "crypto";
 
 const router = Router();
 
+// Lazy Stripe loader - only load if key is present
+function getStripe() {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  try {
+    const { default: Stripe } = require("stripe");
+    return new Stripe(key, { apiVersion: "2024-12-18.acacia" });
+  } catch {
+    return null;
+  }
+}
+
 router.post("/request", requireAuth, async (req, res) => {
   try {
     if (req.user!.role !== "patient") {
@@ -86,10 +98,9 @@ router.put("/:id/respond", requireAuth, async (req, res) => {
       return;
     }
 
-    const newStatus = status === "accepted" ? "accepted" : "rejected";
     const [updated] = await db.update(consultationsTable)
       .set({
-        status: newStatus as any,
+        status: status as any,
         rejectionReason: reason,
         updatedAt: new Date(),
       })
@@ -111,6 +122,7 @@ router.put("/:id/respond", requireAuth, async (req, res) => {
   }
 });
 
+// Create payment — supports real Stripe if keys configured, else sandbox
 router.post("/:id/payment", requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
@@ -122,7 +134,6 @@ router.post("/:id/payment", requireAuth, async (req, res) => {
     }
 
     const consultation = consultations[0];
-
     const doctors = await db.select().from(doctorsTable).where(eq(doctorsTable.id, consultation.doctorId)).limit(1);
     const fee = doctors[0]?.consultationFee ?? 500;
 
@@ -130,15 +141,36 @@ router.post("/:id/payment", requireAuth, async (req, res) => {
       .set({ paymentStatus: "pending", paymentAmount: fee, updatedAt: new Date() })
       .where(eq(consultationsTable.id, id));
 
-    const sessionId = `sandbox_${randomBytes(8).toString("hex")}`;
+    const stripe = getStripe();
 
-    res.json({
-      consultationId: id,
-      amount: fee,
-      currency: "INR",
-      sessionId,
-      message: "Sandbox payment session created. Click confirm to complete payment.",
-    });
+    if (stripe) {
+      // Real Stripe PaymentIntent
+      const paymentIntent = await (stripe as any).paymentIntents.create({
+        amount: Math.round(fee * 100), // paise/cents
+        currency: "inr",
+        metadata: { consultationId: String(id) },
+        automatic_payment_methods: { enabled: true },
+      });
+
+      res.json({
+        consultationId: id,
+        amount: fee,
+        currency: "INR",
+        clientSecret: paymentIntent.client_secret,
+        mode: "stripe",
+      });
+    } else {
+      // Sandbox fallback
+      const sessionId = `sandbox_${randomBytes(8).toString("hex")}`;
+      res.json({
+        consultationId: id,
+        amount: fee,
+        currency: "INR",
+        sessionId,
+        mode: "sandbox",
+        message: "Sandbox payment — no Stripe keys configured.",
+      });
+    }
   } catch (err) {
     req.log.error({ err }, "Create payment error");
     res.status(500).json({ error: "Internal server error" });
@@ -148,7 +180,6 @@ router.post("/:id/payment", requireAuth, async (req, res) => {
 router.post("/:id/payment/confirm", requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id);
-
     const roomId = `room_${id}_${randomBytes(6).toString("hex")}`;
 
     await db.update(consultationsTable)
@@ -243,6 +274,7 @@ router.get("/:id", requireAuth, async (req, res) => {
         instructions: m.instructions,
         pharmacyName: m.pharmacyName,
         deliveryStatus: m.deliveryStatus,
+        deliveryNote: (m as any).deliveryNote,
         createdAt: m.createdAt?.toISOString(),
         updatedAt: m.updatedAt?.toISOString(),
       })),
@@ -297,14 +329,14 @@ router.post("/:id/prescription", requireAuth, async (req, res) => {
     const id = parseInt(req.params.id);
     const { content, documentUrl, notes } = req.body;
 
-    if (!content) {
-      res.status(400).json({ error: "content is required" });
+    if (!content && !documentUrl) {
+      res.status(400).json({ error: "content or documentUrl is required" });
       return;
     }
 
     const [presc] = await db.insert(prescriptionsTable).values({
       consultationId: id,
-      content,
+      content: content || "Document attached",
       documentUrl,
       notes,
     }).returning();
@@ -353,6 +385,7 @@ router.post("/:id/medication", requireAuth, async (req, res) => {
       instructions: med.instructions,
       pharmacyName: med.pharmacyName,
       deliveryStatus: med.deliveryStatus,
+      deliveryNote: (med as any).deliveryNote,
       createdAt: med.createdAt?.toISOString(),
       updatedAt: med.updatedAt?.toISOString(),
     });
@@ -365,7 +398,7 @@ router.post("/:id/medication", requireAuth, async (req, res) => {
 router.put("/:id/medication/:medId/status", requireAuth, async (req, res) => {
   try {
     const medId = parseInt(req.params.medId);
-    const { deliveryStatus } = req.body;
+    const { deliveryStatus, deliveryNote } = req.body;
 
     const validStatuses = ["pending", "processing", "shipped", "delivered"];
     if (!validStatuses.includes(deliveryStatus)) {
@@ -374,7 +407,7 @@ router.put("/:id/medication/:medId/status", requireAuth, async (req, res) => {
     }
 
     const [updated] = await db.update(medicationOrdersTable)
-      .set({ deliveryStatus: deliveryStatus as any, updatedAt: new Date() })
+      .set({ deliveryStatus: deliveryStatus as any, deliveryNote, updatedAt: new Date() } as any)
       .where(eq(medicationOrdersTable.id, medId))
       .returning();
 
@@ -385,6 +418,7 @@ router.put("/:id/medication/:medId/status", requireAuth, async (req, res) => {
       instructions: updated.instructions,
       pharmacyName: updated.pharmacyName,
       deliveryStatus: updated.deliveryStatus,
+      deliveryNote: (updated as any).deliveryNote,
       createdAt: updated.createdAt?.toISOString(),
       updatedAt: updated.updatedAt?.toISOString(),
     });

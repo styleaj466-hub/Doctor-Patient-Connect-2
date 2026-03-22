@@ -17,6 +17,7 @@ export const medicationOrdersTable = pgTable("medication_orders", {
   instructions: text("instructions"),
   pharmacyName: text("pharmacy_name"),
   deliveryStatus: deliveryStatusEnum("delivery_status").default("pending").notNull(),
+  deliveryNote: text("delivery_note"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

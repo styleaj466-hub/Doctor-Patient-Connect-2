@@ -14,6 +14,7 @@ import { PageTransition, Card, Button, Badge, Input } from "@/components/ui-elem
 import {
   Video, Mic, MicOff, VideoOff, PhoneOff, CheckCircle2, Shield,
   Pill, FileText, Send, CreditCard, Clock, Loader2, AlertCircle,
+  Paperclip, ExternalLink, Package,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -57,7 +58,9 @@ export default function ConsultationRoom() {
 
   const [activeTab, setActiveTab] = useState<"video" | "prescriptions" | "medications">("video");
   const [prescriptionText, setPrescriptionText] = useState("");
+  const [documentUrl, setDocumentUrl] = useState("");
   const [medsText, setMedsText] = useState("");
+  const [medDeliveryNotes, setMedDeliveryNotes] = useState<Record<number, string>>({});
 
   // WebRTC state
   const [inCall, setInCall] = useState(false);
@@ -205,9 +208,17 @@ export default function ConsultationRoom() {
 
   const handleSendPrescription = (e: React.FormEvent) => {
     e.preventDefault();
-    prescribeMutation.mutate({ id, data: { content: prescriptionText } }, {
+    if (!prescriptionText.trim() && !documentUrl.trim()) return;
+    prescribeMutation.mutate({
+      id,
+      data: {
+        content: prescriptionText || "Document attached",
+        documentUrl: documentUrl || undefined,
+      } as any,
+    }, {
       onSuccess: () => {
         setPrescriptionText("");
+        setDocumentUrl("");
         queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] });
         toast({ title: "Prescription Sent" });
       },
@@ -490,6 +501,12 @@ export default function ConsultationRoom() {
                       <FileText className="w-4 h-4" /> Prescription
                     </div>
                     <p className="text-sm whitespace-pre-wrap">{p.content}</p>
+                    {p.documentUrl && (
+                      <a href={p.documentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-2 text-primary text-xs font-medium hover:underline">
+                        <ExternalLink className="w-3 h-3" /> View Document
+                      </a>
+                    )}
+                    {p.notes && <p className="text-xs text-muted-foreground mt-1">{p.notes}</p>}
                   </div>
                 ))}
                 {(!consultation.prescriptions || consultation.prescriptions.length === 0) && (
@@ -497,15 +514,24 @@ export default function ConsultationRoom() {
                 )}
               </div>
               {role === "doctor" && consultation.status !== "completed" && (
-                <form onSubmit={handleSendPrescription} className="mt-auto pt-4 border-t border-border shrink-0">
+                <form onSubmit={handleSendPrescription} className="mt-auto pt-4 border-t border-border shrink-0 space-y-2">
                   <textarea
                     value={prescriptionText}
                     onChange={(e) => setPrescriptionText(e.target.value)}
-                    placeholder="Write prescription..."
-                    className="w-full text-sm p-3 border border-border rounded-xl resize-none mb-2 focus:ring-2 focus:ring-primary outline-none"
-                    rows={3}
+                    placeholder="Write prescription (optional if adding doc link)..."
+                    className="w-full text-sm p-3 border border-border rounded-xl resize-none focus:ring-2 focus:ring-primary outline-none"
+                    rows={2}
                   />
-                  <Button type="submit" className="w-full h-10" disabled={!prescriptionText.trim()} isLoading={prescribeMutation.isPending}>
+                  <div className="relative">
+                    <Paperclip className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                    <input
+                      value={documentUrl}
+                      onChange={(e) => setDocumentUrl(e.target.value)}
+                      placeholder="Document URL (Google Drive, PDF link…)"
+                      className="w-full pl-9 pr-3 py-2 text-xs border border-border rounded-xl focus:ring-2 focus:ring-primary outline-none"
+                    />
+                  </div>
+                  <Button type="submit" className="w-full h-10" disabled={!prescriptionText.trim() && !documentUrl.trim()} isLoading={prescribeMutation.isPending}>
                     <Send className="w-4 h-4 mr-2" /> Send Rx
                   </Button>
                 </form>
@@ -522,26 +548,41 @@ export default function ConsultationRoom() {
                       <div className="flex items-center gap-2 text-accent font-bold text-sm">
                         <Pill className="w-4 h-4" /> Order
                       </div>
-                      <Badge variant="outline" className="capitalize text-xs">{m.deliveryStatus}</Badge>
+                      <Badge variant={m.deliveryStatus === "delivered" ? "success" : "outline"} className="capitalize text-xs">{m.deliveryStatus}</Badge>
                     </div>
                     <div className="text-sm font-medium">{m.medications.join(", ")}</div>
+                    {m.instructions && <div className="text-xs text-muted-foreground mt-1">{m.instructions}</div>}
+                    {(m as any).deliveryNote && (
+                      <div className="flex items-start gap-1.5 mt-2 text-xs bg-secondary p-2 rounded-lg">
+                        <Package className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground" />
+                        <span className="text-muted-foreground">{(m as any).deliveryNote}</span>
+                      </div>
+                    )}
                     {role === "doctor" && m.deliveryStatus !== "delivered" && (
-                      <div className="mt-3 pt-3 border-t">
+                      <div className="mt-3 pt-3 border-t space-y-2">
                         <select
                           className="text-xs border rounded-lg px-2 py-1.5 w-full"
                           value={m.deliveryStatus}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const newStatus = e.target.value;
+                            const note = medDeliveryNotes[m.id] || "";
                             updateMedMutation.mutate(
-                              { id, medId: m.id, data: { deliveryStatus: e.target.value as any } },
+                              { id, medId: m.id, data: { deliveryStatus: newStatus as any, deliveryNote: note || undefined } as any },
                               { onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/consultations/${id}`] }) }
-                            )
-                          }
+                            );
+                          }}
                         >
                           <option value="pending">Pending</option>
                           <option value="processing">Processing</option>
                           <option value="shipped">Shipped</option>
                           <option value="delivered">Delivered</option>
                         </select>
+                        <input
+                          value={medDeliveryNotes[m.id] || ""}
+                          onChange={e => setMedDeliveryNotes(prev => ({ ...prev, [m.id]: e.target.value }))}
+                          placeholder="Delivery note…"
+                          className="w-full text-xs border border-border rounded-lg px-2 py-1.5 focus:ring-2 focus:ring-primary outline-none"
+                        />
                       </div>
                     )}
                   </div>

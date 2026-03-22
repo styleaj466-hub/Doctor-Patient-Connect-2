@@ -198,6 +198,69 @@ router.post("/:id/payment/confirm", requireAuth, async (req, res) => {
   }
 });
 
+// Patient full history — accessible by the doctor of this consultation
+router.get("/:id/patient-history", requireAuth, async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const consultations = await db.select().from(consultationsTable).where(eq(consultationsTable.id, id)).limit(1);
+    if (consultations.length === 0) { res.status(404).json({ error: "Not found" }); return; }
+    const c = consultations[0];
+
+    // Only the doctor for this consultation can view the history
+    const [doctor] = await db.select().from(doctorsTable).where(eq(doctorsTable.id, c.doctorId)).limit(1) as any[];
+    if (!doctor || doctor.userId !== req.user!.userId) {
+      res.status(403).json({ error: "Access denied" }); return;
+    }
+
+    // Patient info
+    const [patient] = await db
+      .select({
+        id: patientsTable.id, name: usersTable.name, email: usersTable.email,
+        phone: patientsTable.phone, language: patientsTable.language, region: patientsTable.region,
+        bloodGroup: patientsTable.bloodGroup, allergies: patientsTable.allergies, medicalHistory: patientsTable.medicalHistory,
+      })
+      .from(patientsTable)
+      .innerJoin(usersTable, eq(patientsTable.userId, usersTable.id))
+      .where(eq(patientsTable.id, c.patientId))
+      .limit(1);
+
+    // All consultations for this patient across all doctors, newest first
+    const allConsultations = await db
+      .select({
+        id: consultationsTable.id,
+        symptoms: consultationsTable.symptoms,
+        notes: consultationsTable.notes,
+        status: consultationsTable.status,
+        createdAt: consultationsTable.createdAt,
+        completedAt: consultationsTable.completedAt,
+        doctorName: usersTable.name,
+        doctorSpecialty: doctorsTable.specialty,
+      })
+      .from(consultationsTable)
+      .innerJoin(doctorsTable, eq(consultationsTable.doctorId, doctorsTable.id))
+      .innerJoin(usersTable, eq(doctorsTable.userId, usersTable.id))
+      .where(and(eq(consultationsTable.patientId, c.patientId), sql`${consultationsTable.status} IN ('completed', 'in_progress', 'accepted', 'paid')`))
+      .orderBy(sql`${consultationsTable.createdAt} DESC`);
+
+    const enriched = await Promise.all(allConsultations.map(async (con) => {
+      const prescs = await db.select().from(prescriptionsTable).where(eq(prescriptionsTable.consultationId, con.id));
+      const meds = await db.select().from(medicationOrdersTable).where(eq(medicationOrdersTable.consultationId, con.id));
+      return {
+        ...con,
+        createdAt: con.createdAt?.toISOString(),
+        completedAt: con.completedAt?.toISOString(),
+        prescriptions: prescs.map(p => ({ id: p.id, content: p.content, documentUrl: p.documentUrl, notes: p.notes, createdAt: p.createdAt?.toISOString() })),
+        medications: meds.map(m => ({ id: m.id, medications: m.medications, instructions: m.instructions, pharmacyName: m.pharmacyName, deliveryStatus: m.deliveryStatus })),
+      };
+    }));
+
+    res.json({ patient, consultations: enriched });
+  } catch (err) {
+    req.log.error({ err }, "Patient history error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.get("/:id", requireAuth, async (req, res) => {
   try {
     const id = parseInt(req.params.id);

@@ -17,6 +17,7 @@ import PatientSearch from "@/pages/patient/search";
 import DoctorProfileView from "@/pages/patient/doctor-profile";
 import PatientRecords from "@/pages/patient/records";
 import PatientAppointments from "@/pages/patient/appointments";
+import RxAnalysis from "@/pages/patient/rx-analysis";
 
 import DoctorDashboard from "@/pages/doctor/dashboard";
 import EditDoctorProfile from "@/pages/doctor/profile";
@@ -63,6 +64,11 @@ function Router() {
       <Route path="/patient/appointments">
         <ProtectedRoute allowedRoles={['patient']}>
           <AppLayout><PatientAppointments /></AppLayout>
+        </ProtectedRoute>
+      </Route>
+      <Route path="/patient/rx-analysis">
+        <ProtectedRoute allowedRoles={['patient']}>
+          <AppLayout><RxAnalysis /></AppLayout>
         </ProtectedRoute>
       </Route>
       <Route path="/patient/consultation/:id">

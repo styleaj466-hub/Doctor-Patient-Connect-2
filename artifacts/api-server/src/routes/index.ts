@@ -8,6 +8,7 @@ import adminRouter from "./admin";
 import webrtcRouter from "./webrtc";
 import uploadRouter from "./upload";
 import appointmentsRouter from "./appointments";
+import rxAnalysisRouter from "./rx-analysis";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use("/admin", adminRouter);
 router.use("/webrtc", webrtcRouter);
 router.use("/upload", uploadRouter);
 router.use("/appointments", appointmentsRouter);
+router.use("/rx-analysis", rxAnalysisRouter);
 
 export default router;

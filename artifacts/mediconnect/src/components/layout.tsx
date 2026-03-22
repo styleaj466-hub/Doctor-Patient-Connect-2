@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/auth";
 import { useLogout } from "@workspace/api-client-react";
 import { 
   HeartPulse, LayoutDashboard, Calendar, FileText, 
-  Settings, LogOut, Search, Users, Activity, Bell, Menu, X
+  Settings, LogOut, Search, Users, Activity, Bell, Menu, X, FlaskConical,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "./ui-elements";
@@ -31,6 +31,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       { label: "Find Doctors", href: "/patient/doctors", icon: Search },
       { label: "Appointments", href: "/patient/appointments", icon: Calendar },
       { label: "My Records", href: "/patient/records", icon: FileText },
+      { label: "Rx Analyser", href: "/patient/rx-analysis", icon: FlaskConical },
     ],
     doctor: [
       { label: "Dashboard", href: "/doctor/dashboard", icon: LayoutDashboard },

@@ -61,8 +61,8 @@ export default function PatientRecords() {
                             <div className="font-medium mb-1">{p.content}</div>
                             {p.notes && <div className="text-xs text-muted-foreground">{p.notes}</div>}
                             {p.documentUrl && (
-                              <a href={p.documentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-2 text-primary text-xs hover:underline font-medium">
-                                <ExternalLink className="w-3 h-3" /> View Document
+                              <a href={p.documentUrl} download rel="noopener noreferrer" className="inline-flex items-center gap-1 mt-2 text-primary text-xs hover:underline font-medium">
+                                <ExternalLink className="w-3 h-3" /> Download Document
                               </a>
                             )}
                           </li>

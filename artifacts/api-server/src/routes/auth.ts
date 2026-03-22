@@ -2,9 +2,29 @@ import { Router } from "express";
 import { db, usersTable, doctorsTable, patientsTable, sessionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { hashPassword, verifyPassword, generateToken } from "../lib/auth";
-import { verifyWithNMC } from "../lib/nmc";
+import { verifyWithNMC, lookupNMC } from "../lib/nmc";
 
 const router = Router();
+
+// Real-time NMC lookup during registration (no auth required)
+router.get("/nmc-lookup", async (req, res) => {
+  const { regNo } = req.query;
+  if (!regNo || typeof regNo !== "string") {
+    res.status(400).json({ error: "regNo query param required" });
+    return;
+  }
+  try {
+    const record = await lookupNMC(regNo.trim());
+    if (!record) {
+      res.status(404).json({ found: false });
+      return;
+    }
+    res.json({ found: true, ...record });
+  } catch (err) {
+    req.log.error({ err }, "NMC lookup error");
+    res.status(500).json({ error: "NMC lookup failed" });
+  }
+});
 
 router.post("/register/patient", async (req, res) => {
   try {

@@ -114,7 +114,7 @@ Extract all medications and generate a comprehensive analysis. Respond with this
     }
 
     const response = await openai.chat.completions.create({
-      model: "gpt-5.2",
+      model: process.env.OPENAI_MODEL ?? (process.env.AI_INTEGRATIONS_OPENAI_API_KEY ? "gpt-5.2" : "gpt-4o"),
       max_completion_tokens: 8192,
       messages: [
         { role: "system", content: systemPrompt },

@@ -1,0 +1,94 @@
+Microsoft Windows [Version 10.0.26200.8039]
+(c) Microsoft Corporation. All rights reserved.
+
+C:\Windows\System32>net stop postgresql-x64-17
+The postgresql-x64-17 - PostgreSQL Server 17 service is stopping.
+The postgresql-x64-17 - PostgreSQL Server 17 service was stopped successfully.
+
+
+C:\Windows\System32>net start postgresql-x64-17
+The postgresql-x64-17 - PostgreSQL Server 17 service is starting.
+The postgresql-x64-17 - PostgreSQL Server 17 service was started successfully.
+
+
+C:\Windows\System32>cd "C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master"
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>del pnpm-lock.yaml
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>pnpm store prune
+Removed all cached metadata files
+Removed 32012 files
+Removed 512 packages
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>pnpm add -Dw esbuild@0.27.3
+Progress: resolved 511, reused 0, downloaded 0, added 0, done
+
+devDependencies:
++ esbuild 0.27.3
+
+Packages: +3
++++
+node_modules/.pnpm/esbuild@0.27.3/node_modules/esbuild: Running postinstall script, failed in 1s
+.../esbuild@0.27.3/node_modules/esbuild postinstall$ node install.js
+│ C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbuild@0.27…
+│     throw new Error(`Expected ${JSON.stringify(versionFromPackageJSON)} but got ${JSON.stringify(stdout)}`);
+│           ^
+│ Error: Expected "0.27.3" but got "0.25.2"
+│     at validateBinaryVersion (C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\n…
+│     at C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbui…
+│ Node.js v20.19.0
+└─ Failed in 1s at C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbuild@0.27.3\node_modules\esbuild
+ ELIFECYCLE  Command failed with exit code 1.
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>pnpm install --force
+ WARN  using --force I sure hope you know what you are doing
+Scope: all 11 workspace projects
+Downloading react-icons@5.6.0: 22.42 MB/22.42 MB, done
+Packages: +511
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 511, reused 3, downloaded 508, added 511, done
+node_modules/.pnpm/esbuild@0.27.3/node_modules/esbuild: Running postinstall script, failed in 483ms
+.../esbuild@0.27.3/node_modules/esbuild postinstall$ node install.js
+│ C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbuild@0.27…
+│     throw new Error(`Expected ${JSON.stringify(versionFromPackageJSON)} but got ${JSON.stringify(stdout)}`);
+│           ^
+│ Error: Expected "0.27.3" but got "0.25.2"
+│     at validateBinaryVersion (C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\n…
+│     at C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbui…
+│ Node.js v20.19.0
+└─ Failed in 483ms at C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbuild@0.27.3\node_modules\esbuild
+ ELIFECYCLE  Command failed with exit code 1.
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>pnpm add -D drizzle-kit dotenv --filter @workspace/db
+Progress: resolved 512, reused 0, downloaded 0, added 0, done
+.                                        |  +29 +++
+node_modules/.pnpm/esbuild@0.27.3/node_modules/esbuild: Running postinstall script, failed in 302ms
+.../esbuild@0.27.3/node_modules/esbuild postinstall$ node install.js
+│ C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbuild@0.27…
+│     throw new Error(`Expected ${JSON.stringify(versionFromPackageJSON)} but got ${JSON.stringify(stdout)}`);
+│           ^
+│ Error: Expected "0.27.3" but got "0.25.2"
+│     at validateBinaryVersion (C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\n…
+│     at C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbui…
+│ Node.js v20.19.0
+└─ Failed in 302ms at C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\node_modules\.pnpm\esbuild@0.27.3\node_modules\esbuild
+ ELIFECYCLE  Command failed with exit code 1.
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>^D
+'' is not recognized as an internal or external command,
+operable program or batch file.
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>set DATABASE_URL=postgresql://postgres:123456@localhost:5432/pharmasense
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>pnpm --filter @workspace/db run push
+
+> @workspace/db@0.0.0 push C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\lib\db
+> drizzle-kit push --config ./drizzle.config.ts
+
+'drizzle-kit' is not recognized as an internal or external command,
+operable program or batch file.
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master\lib\db:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @workspace/db@0.0.0 push: `drizzle-kit push --config ./drizzle.config.ts`
+Exit status 1
+
+C:\Users\DELL\Downloads\Doctor-Patient-Connect-master\Doctor-Patient-Connect-master>

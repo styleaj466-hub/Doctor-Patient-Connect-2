@@ -153,7 +153,7 @@ export default function RegisterDoctor() {
                   {nmcStatus === "loading" && <Loader2 className="w-5 h-5 animate-spin text-primary" />}
                   {nmcStatus === "found" && <ShieldCheck className="w-5 h-5 text-green-400" />}
                   {nmcStatus === "not_found" && <ShieldX className="w-5 h-5 text-yellow-400" />}
-                  {(nmcStatus === "idle" || nmcStatus === "error") && <Shield className="w-5 h-5 text-muted-foreground" />}
+                  {nmcStatus === "idle" && <Shield className="w-5 h-5 text-muted-foreground" />}
                 </div>
               </div>
               {form.formState.errors.registrationNumber && (
@@ -190,9 +190,9 @@ export default function RegisterDoctor() {
                 </div>
               )}
               {nmcStatus === "error" && (
-                <div className="mt-3 flex items-center gap-2 p-3 rounded-xl bg-primary/5 border border-border text-muted-foreground text-sm">
-                  <Shield className="w-4 h-4 shrink-0" />
-                  NMC lookup is taking longer than usual. Please fill in your details below — verification will complete automatically during registration.
+                <div className="mt-3 flex items-center gap-2 p-3 rounded-xl bg-orange-500/10 border border-orange-500/30 text-orange-400 text-sm">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  NMC server temporarily unreachable. You can still submit — verification will run on the server.
                 </div>
               )}
             </div>

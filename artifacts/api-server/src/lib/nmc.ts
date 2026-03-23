@@ -5,8 +5,8 @@ const PROXY_URL = "https://nmc-verify-proxy-production.up.railway.app";
 // Two profiles:
 //  • QUICK  – live lookup while the doctor is typing on the form
 //  • THOROUGH – final verification during registration / re-verify
-const QUICK = { maxRetries: 4, timeoutMs: 12_000, retryDelayMs: 800 };
-const THOROUGH = { maxRetries: 6, timeoutMs: 15_000, retryDelayMs: 1_000 };
+const QUICK = { maxRetries: 4, timeoutMs: 30_000, retryDelayMs: 800 };
+const THOROUGH = { maxRetries: 6, timeoutMs: 45_000, retryDelayMs: 1_000 };
 
 export interface NMCRecord {
   year: number;

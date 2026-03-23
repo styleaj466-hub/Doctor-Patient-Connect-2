@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "6Im87Fp6TvU9Br8LohbOR"
+uri = "file://attached_assets/PharmaSense_Documentation_Updated.md"
+type = "text"
+title = "PharmaSense — Updated Project Documentation"

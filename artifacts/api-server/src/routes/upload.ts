@@ -48,7 +48,7 @@ router.post("/", requireAuth, upload.single("file"), (req, res) => {
 
     const host = req.headers.host || "localhost:8080";
     const protocol = req.headers["x-forwarded-proto"] || "http";
-    const fileUrl = `${protocol}://${host}/uploads/${req.file.filename}`;
+    const fileUrl = `${protocol}://${host}/api/uploads/${req.file.filename}`;
 
     res.json({
       url: fileUrl,

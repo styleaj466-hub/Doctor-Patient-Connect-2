@@ -33,7 +33,7 @@ async function fetchNMCDataOnce(
   const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
 
   if (!response.ok) {
-    logger.warn({ status: response.status }, "NMC proxy returned non-200");
+    logger.info({ status: response.status }, "NMC proxy returned non-200");
     return { status: "unreachable" };
   }
 
@@ -42,7 +42,7 @@ async function fetchNMCDataOnce(
 
   // Proxy itself failed to reach NMC server
   if (json?.error) {
-    logger.warn({ error: json.error }, "NMC proxy reported upstream error");
+    logger.info({ error: json.error }, "NMC proxy reported upstream error");
     return { status: "unreachable" };
   }
 
@@ -67,13 +67,13 @@ async function fetchNMCData(
         logger.info({ attempt, registrationNumber }, "NMC unreachable — retrying");
         await sleep(cfg.retryDelayMs);
       }
-    } catch (err) {
-      logger.error({ err, attempt }, "NMC proxy fetch failed");
+    } catch {
+      logger.info({ attempt }, "NMC fetch timed out, retrying");
       if (attempt < cfg.maxRetries) await sleep(cfg.retryDelayMs);
     }
   }
 
-  logger.error({ registrationNumber }, "NMC proxy unreachable after all retries");
+  logger.info({ registrationNumber }, "NMC server did not respond — will proceed with pending status");
   return { status: "unreachable" };
 }
 

@@ -12,3 +12,9 @@ id = "ga6uDpxs1cLuv6ngXkYM2"
 uri = "file://attached_assets/PharmaSense_Final_Documentation.md"
 type = "text"
 title = "PharmaSense — Full Documentation (Paragraph Form, 50 Pages)"
+
+[[outputs]]
+id = "BA7wmHPfIbVn5rFKmRZrG"
+uri = "file://attached_assets/PharmaSense_5_Modules.md"
+type = "text"
+title = "PharmaSense — 5 Combined Major Modules (7.2 Module Description)"

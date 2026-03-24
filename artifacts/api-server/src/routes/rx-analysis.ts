@@ -2,46 +2,35 @@ import { Router } from "express";
 import multer from "multer";
 import { requireAuth } from "../middlewares/auth";
 import { openai } from "@workspace/integrations-openai-ai-server";
+// Import from the internal lib path to avoid pdf-parse's startup test-file read bug
+import pdfParse from "pdf-parse/lib/pdf-parse.js";
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
-router.post("/", requireAuth, upload.single("prescription"), async (req, res) => {
-  try {
-    const { durationTaken, allergies } = req.body as { durationTaken: string; allergies: string };
-    const file = req.file;
-
-    if (!file) {
-      res.status(400).json({ error: "Prescription file is required" });
-      return;
-    }
-
-    const isImage = file.mimetype.startsWith("image/");
-    const isPdf = file.mimetype === "application/pdf";
-
-    if (!isImage && !isPdf) {
-      res.status(400).json({ error: "Only image or PDF files are supported" });
-      return;
-    }
-
-    const base64Data = file.buffer.toString("base64");
-    const mimeType = isImage ? file.mimetype : "image/jpeg";
-
-    const systemPrompt = `You are a clinical pharmacist AI assistant for PharmaSense, an Indian telemedicine platform.
+const SYSTEM_PROMPT = `You are a clinical pharmacist AI assistant for PharmaSense, an Indian telemedicine platform.
 You analyze prescription documents and provide detailed medication analysis and AI-powered recovery forecasting.
-You MUST respond ONLY with valid JSON, no prose, no markdown fences, no extra text.`;
+You MUST respond ONLY with valid JSON, no prose, no markdown fences, no extra text.
+Base your analysis STRICTLY on the actual document content provided. Do NOT invent medications or conditions.`;
 
-    const userPrompt = `Analyze this prescription document.
+const buildUserPrompt = (
+  contextBlock: string,
+  durationTaken: string,
+  allergies: string
+) => `Analyze the following prescription document content.
 Patient context:
 - Duration they have been taking the medication: ${durationTaken || "not specified"}
 - Known allergies: ${allergies || "none reported"}
 
-Extract all medications and generate a comprehensive analysis. Respond with this exact JSON structure:
+${contextBlock}
+
+Extract all medications EXACTLY as written in the document and generate a comprehensive analysis.
+Respond with this exact JSON structure:
 
 {
   "medications": [
     {
-      "name": "medicine name",
+      "name": "medicine name exactly as on prescription",
       "genericName": "generic/chemical name",
       "dosage": "e.g. 500mg twice daily",
       "prescribedDays": 10,
@@ -52,8 +41,8 @@ Extract all medications and generate a comprehensive analysis. Respond with this
       "interactions": "notable drug interactions or 'none known'"
     }
   ],
-  "primaryCondition": "the main condition being treated",
-  "overallAssessment": "1-2 sentence clinical summary",
+  "primaryCondition": "the main condition being treated as identified from the prescription",
+  "overallAssessment": "1-2 sentence clinical summary based on the actual prescription content",
   "forecasting": {
     "recoveryWeeksWithMedication": 4,
     "recoveryWeeksWithoutMedication": 10,
@@ -99,26 +88,80 @@ Extract all medications and generate a comprehensive analysis. Respond with this
   }
 }`;
 
-    let content: any[];
+router.post("/", requireAuth, upload.single("prescription"), async (req, res) => {
+  try {
+    const { durationTaken, allergies } = req.body as { durationTaken: string; allergies: string };
+    const file = req.file;
+
+    if (!file) {
+      res.status(400).json({ error: "Prescription file is required" });
+      return;
+    }
+
+    const isImage = file.mimetype.startsWith("image/");
+    const isPdf = file.mimetype === "application/pdf";
+
+    if (!isImage && !isPdf) {
+      res.status(400).json({ error: "Only image or PDF files are supported" });
+      return;
+    }
+
+    let messageContent: any[];
 
     if (isImage) {
-      content = [
-        { type: "text", text: userPrompt },
-        { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64Data}` } },
+      // ── Image: send directly to the vision model ──
+      const base64Data = file.buffer.toString("base64");
+      const dataUri = `data:${file.mimetype};base64,${base64Data}`;
+
+      messageContent = [
+        {
+          type: "text",
+          text: buildUserPrompt(
+            "The prescription image is attached below. Read all text visible in the image carefully.",
+            durationTaken,
+            allergies
+          ),
+        },
+        { type: "image_url", image_url: { url: dataUri } },
       ];
     } else {
-      // For PDFs, we can't send binary directly — tell the AI it's a PDF
-      content = [
-        { type: "text", text: `${userPrompt}\n\n(Note: A PDF was uploaded but cannot be rendered as image. Please analyze based on context and provide realistic medication data for common Indian prescriptions.)` },
+      // ── PDF: extract text first, then send text to AI ──
+      let pdfText = "";
+      try {
+        const parsed = await pdfParse(file.buffer);
+        pdfText = parsed.text?.trim() ?? "";
+      } catch (parseErr) {
+        req.log.warn({ parseErr }, "pdf-parse failed — will send raw description");
+      }
+
+      if (!pdfText || pdfText.length < 20) {
+        // Scanned / image-only PDF — can't extract text
+        res.status(422).json({
+          error:
+            "This PDF appears to be a scanned image without readable text. " +
+            "Please upload a photo (JPG/PNG) of the prescription instead for accurate analysis.",
+        });
+        return;
+      }
+
+      messageContent = [
+        {
+          type: "text",
+          text: buildUserPrompt(
+            `Here is the full extracted text from the prescription PDF:\n\n---\n${pdfText}\n---`,
+            durationTaken,
+            allergies
+          ),
+        },
       ];
     }
 
     const response = await openai.chat.completions.create({
-      model: process.env.OPENAI_MODEL ?? (process.env.AI_INTEGRATIONS_OPENAI_API_KEY ? "gpt-5.2" : "gpt-4o"),
+      model: "gpt-4o",
       max_completion_tokens: 8192,
       messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content },
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: messageContent },
       ],
     });
 
